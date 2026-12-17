@@ -1,0 +1,791 @@
+import {workedSolutionPages} from './worked-solutions-index.mjs';
+import {paperQuestions,paperQuestionId,paperQuestionUrl} from './paper-questions.mjs';
+import {pastPapers} from './archive-data.mjs';
+import {courses,topicsFor,questions,practiceQuestions,questionTypeKey} from './bank.mjs';
+
+import {sources} from './curriculum.mjs';
+
+const paths={
+ home:'<path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-6h6v6"/>',
+ book:'<path d="M12 6c-3-3-7-3-10-2v15c3-1 7-1 10 2 3-3 7-3 10-2V4c-3-1-7-1-10 2v15"/>',
+ spark:'<path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4zM20 2v4m-2-2h4"/>',
+ chart:'<path d="M4 3v17h17M8 16v-4m5 4V8m5 8V5"/>',
+ graduation:'<path d="m2 9 10-5 10 5-10 5zM6 11v5c4 4 8 4 12 0v-5m4-2v6"/>',
+ function:'<path d="M16 5c-1-3-5-3-6 2l-3 12c-.4 2-2 2-3 1M5 11h10m2 3 4 5m0-5-4 5"/>',
+ hash:'<path d="M5 9h15M3 15h15M11 4 7 20M17 4l-4 16"/>',
+ triangle:'<path d="M3 20h18L12 4zM7 20a4 4 0 0 0-2-4"/>',
+ integral:'<path d="M17 5c-1-3-5-2-5 2l-2 10c-.5 4-4 5-5 2"/>',
+ arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',
+ tick:'<path d="m5 12 4 4L19 6"/>',
+ menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',
+ circle:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3h.01"/>'
+};
+const icon=name=>`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
+document.querySelectorAll('[data-icon]').forEach(element=>element.innerHTML=icon(element.dataset.icon));
+const questionBody=q=>q.questionHtml
+ ? `<div class="prompt">${q.questionHtml}</div>`
+ : `<p class="prompt">${q.prompt}</p>`;
+function workedSolution(question){
+ const original=question.solutionHtml??`<ol>${question.rubric.map(step=>`<li>${step}</li>`).join('')}</ol>`;
+ const pages=workedSolutionPages[question.id];
+ if(!pages)return original;
+ return `<div class="detailed-working" data-worked-id="${question.id}">
+ <p class="muted" role="status">Loading detailed working…</p>
+ <a class="text-link" href="/worked-solutions.pdf#page=${pages[0][0]}" target="_blank" rel="noopener">Open source solution PDF</a>
+ </div><details class="solution"><summary>Original markscheme</summary>${original}</details>`;
+}
+const navItems=[['dashboard','Dashboard','home'],['practice','Topic practice','book'],['papers','Past papers','book'],['daily','Daily Practice','spark'],['checker','Answer checker','spark'],['progress','My progress','chart']];
+const main=document.querySelector('#main');
+const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
+let activeCourse=courses.find(c=>c.id===read('mathprep-course','aahl'))??courses[0];
+const completed=new Set(read('mathprep-completed',[]));
+const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{/* Keep the current session usable. */}};
+const topics=()=>topicsFor(activeCourse.id);
+const visibleTopics=()=>topics().filter(t=>activeCourse.id!=='aahl'||t.bankTopic);
+const unitLabel=()=>activeCourse.id==='aahl'?'Chapter':'Topic';
+const courseContext=()=>activeCourse.id==='aahl'
+ ? 'Explore six AA HL topics with original practice and worked markschemes.'
+ : `Explore the five IB syllabus topics for ${activeCourse.name}.`;
+const forTopic=(number,course=activeCourse)=>practiceQuestions.filter(q=>q.course===course.id&&q.topic===number);
+const theme=item=>`--accent:${item.accent};--tint:${item.tint}`;
+
+function coursePicker(){
+ return `<div class="courses">${courses.map(c=>`<button class="course ${c===activeCourse?'active':''}" style="${theme(c)}" data-course="${c.id}" aria-pressed="${c===activeCourse}"><span class="course-icon">${icon(c.icon)}</span><span><strong>${c.name}</strong><small>${c.subtitle}</small></span>${c===activeCourse?`<span class="tick">${icon('tick')}</span>`:''}</button>`).join('')}</div>`;
+}
+function topicCards(){
+ const cards=items=>`<div class="topic-grid">${items.map(t=>`<a href="#practice/${t.number}" class="topic-card" style="${theme(t)}"><div class="topic-top"><span class="topic-icon">${icon(t.icon)}</span><span class="unit">${t.bankTopic?'TOPIC '+t.bankTopic:unitLabel().toUpperCase()+' '+t.number}</span></div><h3>${t.name}</h3><p>${t.description}</p><div class="topic-bottom"><span>${forTopic(t.number).filter(q=>t.bankTopic||!q.challenge).length} questions${` · ${forTopic(t.number).filter(q=>difficultyOf(q)==='Ultra').length} Ultra`}</span><strong>Practice ${icon('arrow')}</strong></div></a>`).join('')}</div>`;
+ return cards(visibleTopics());
+}
+function dashboard(){
+ return `<section class="hero"><canvas id="graph" aria-hidden="true"></canvas><div class="hero-content"><span class="eyebrow">${icon('graduation')} IB Diploma Mathematics</span><h1>Master your<br><span>IB Math exams.</span></h1><p>Build confidence with targeted practice, worked solutions, and feedback on your handwritten answers.</p><a class="primary" href="#practice-set">Start practicing ${icon('arrow')}</a></div></section>
+ <section class="section"><div class="section-head"><div><h2>Choose your course</h2><p>Select the IB Mathematics course you’re preparing for.</p></div></div>${coursePicker()}</section>
+ <section class="section"><div class="section-head"><div><h2>Explore by topic</h2><p>${courseContext()}</p></div></div>${topicCards()}</section>
+ <section class="checker-banner"><span class="course-icon" style="--accent:#6545ec">${icon('spark')}</span><div><h3>Get feedback on your working</h3><p>Upload a photo of your solution to review your method and accuracy.</p></div><a class="secondary" href="#checker">Answer checker ${icon('arrow')}</a></section>`;
+}
+function title(heading,description){return `<div class="page-title"><h1>${heading}</h1><p>${description}</p></div>`;}
+function curriculumSources(){
+ const note=activeCourse.id==='aahl'
+  ? 'Subsection codes follow the supplied AA HL question bank.'
+  : 'The five topic names follow the IB guide for the syllabus first assessed in 2021. The IB’s revised syllabus starts assessment in 2029. Numbered subsections group the practice material on this site.';
+ return `<section class="section muted"><p>${note}</p><p>${sources[activeCourse.id].map(([url,label])=>`<a class="text-link" href="${url}" target="_blank" rel="noopener">${label} ↗</a>`).join(' · ')}</p></section>`;
+}
+const practicePreferences = new Map();
+const questionPageSize = 8;
+
+function difficultyOf(question) {
+ if (question.difficulty) return question.difficulty;
+ const steps = question.rubric.length;
+ if (question.challenge) return 'Ultra';
+ if (question.id.startsWith('aa-hl-') || question.marks >= 7 || steps >= 7) return 'Hard';
+ return question.marks <= 2 && steps <= 2 ? 'Easy' : 'Medium';
+}
+
+function questionCard(question, label, title, section) {
+ const difficulty = difficultyOf(question);
+ return `<article class="panel study-card">
+  <header class="study-card-heading"><div><p class="study-section">${escapeText(section)}</p><h2 class="question-title">${escapeText(label)}${title ? ` <span>· ${escapeText(title)}</span>` : ''}</h2></div>
+  <div class="study-metadata"><span class="difficulty-pill ${difficulty.toLowerCase()}">${difficulty}</span><span class="tag">${question.marks} marks</span></div></header>
+  <div class="study-card-grid"><div class="study-problem">${questionBody(question)}
+   ${question.id==='aa-hl-1.08-q03'?'<p class="muted">The prime assertion in part (c) is an open conjecture and carries no marks.</p>':''}</div>
+   <div class="study-actions"><button type="button" class="secondary" data-solution aria-expanded="false" aria-controls="solution-${question.id}">Show markscheme</button>
+    <a class="secondary" href="#checker/${question.id}">Check my answer ${icon('arrow')}</a>
+    <button type="button" class="secondary" data-complete="${question.id}" aria-pressed="${completed.has(question.id)}">${completed.has(question.id)?'✓ Completed':'Mark complete'}</button>
+   </div></div>
+   <div class="solution study-solution" id="solution-${question.id}" hidden><h3>Worked markscheme</h3>${workedSolution(question)}</div>
+ </article>`;
+}
+
+function practice(unit,id) {
+ const topic=topics().find(item=>item.number===unit);
+ if(!topic)return title('Topic practice',courseContext())+coursePicker()+`<section class="section">${topicCards()}</section>${curriculumSources()}`;
+ const back='<a class="text-link back" href="#practice">← All topics</a>';
+ if(id==='past'&&!topic.bankTopic)return back+title(topic.name,activeCourse.name)+coursePicker()+paperLibrary(unit,true);
+ const available=forTopic(unit);
+ const linked=questions.find(item=>item.id===id&&item.course===activeCourse.id&&item.topic===unit);
+ const key=activeCourse.id+'/'+unit;
+ const filters=practicePreferences.get(key)??{section:'all',type:'all',levels:new Set(),view:'all',page:0};
+ if(filters.link!==id){
+   filters.link=id;
+   if(linked) {
+     filters.section=String(linked.subtopic);
+     filters.type='all';
+     filters.view='all';
+     filters.levels.clear();
+   }
+   filters.page=0;
+ }
+ practicePreferences.set(key,filters);
+ const pool=linked&&!available.includes(linked)?[...available,linked]:available;
+ const hasUltraSection=pool.some(question=>question.subtopic===0);
+ const matches=pool.filter(question=>
+   (filters.section==='all'||filters.section===String(question.subtopic))&&
+   (filters.type==='all'||(filters.type==='pdf')===question.id.startsWith('aa-hl-'))&&
+   (!filters.levels.size||filters.levels.has(difficultyOf(question)))&&
+   (filters.view==='all'||(filters.view==='complete')===completed.has(question.id))
+ );
+ if(linked&&filters.located!==id){
+   const index=matches.indexOf(linked);
+   if(index>=0)filters.page=Math.floor(index/questionPageSize);
+   filters.located=id;
+ } else if(!linked) filters.located=undefined;
+ const pages=Math.max(1,Math.ceil(matches.length/questionPageSize));
+ filters.page=Math.min(filters.page,pages-1);
+ const first=filters.page*questionPageSize;
+ const sectionOptions=topic.sections.map((section,i)=>`<option value="${i+1}" ${filters.section===String(i+1)?'selected':''} ${section.unavailable?'disabled':''}>${escapeText(section.code??`${unit}.${i+1}`)} · ${escapeText(section.name)}${section.unavailable?' (HL only)':''}</option>`).join('');
+ const filterBar=`<form class="study-filters" id="study-filters" aria-label="Filter practice questions">
+  <label>Subsection<select name="section"><option value="all">All subsections</option>${sectionOptions}
+  ${hasUltraSection?`<option value="0" ${filters.section==='0'?'selected':''}>Ultra Challenge</option>`:''}</select></label>
+  ${topic.bankTopic?`<label>Question type<select name="type"><option value="all">All questions</option><option value="original" ${filters.type==='original'?'selected':''}>Original practice</option><option value="pdf" ${filters.type==='pdf'?'selected':''}>Challenge bank</option></select></label>`:''}
+  <fieldset><legend>Difficulty</legend><div class="study-segments">${['Easy','Medium','Hard','Ultra'].map(level=>`<label><input type="checkbox" name="level" value="${level}" ${filters.levels.has(level)?'checked':''}>${level}</label>`).join('')}</div></fieldset>
+  <fieldset><legend>Progress</legend><div class="study-segments">${[['all','All'],['complete','Complete'],['incomplete','Incomplete']].map(([value,label])=>`<label><input type="radio" name="view" value="${value}" ${filters.view===value?'checked':''}>${label}</label>`).join('')}</div></fieldset>
+ </form>`;
+ const cards=matches.slice(first,first+questionPageSize).map((question,index)=>{
+   const pdf=question.id.startsWith('aa-hl-');
+   const section=topic.sections[question.subtopic-1];
+   const name=section?`${section.code??`${unit}.${question.subtopic}`} · ${section.name}`:'Ultra Challenge';
+   return questionCard(question,`Question ${first+index+1}`,pdf||question.id.startsWith('aasl-shared-aa-hl-mp-')?'':question.title,name);
+ }).join('');
+ const pagination=pages>1?`<nav class="study-pages" aria-label="Question pages"><button class="secondary" type="button" data-practice-page="-1" ${filters.page===0?'disabled':''}>Previous</button><span>Page ${filters.page+1} of ${pages}</span><button class="secondary" type="button" data-practice-page="1" ${filters.page===pages-1?'disabled':''}>Next</button></nav>`:'';
+ return back+title(topic.name,`${activeCourse.name} · ${available.length} questions`)+coursePicker()+filterBar+
+ `<p class="study-count muted" id="study-count" tabindex="-1">${matches.length?`Showing ${first+1}–${Math.min(first+questionPageSize,matches.length)} of ${matches.length} questions`:'No questions match these filters.'}</p>`+
+ `<div class="study-cards">${cards}</div>`+pagination;
+}
+
+function setupPractice(unit) {
+ const form=get('study-filters');
+ if(!form)return;
+ const filters=practicePreferences.get(activeCourse.id+'/'+unit);
+ form.onchange=event=>{
+   const {name,value,checked}=event.target;
+   if(name==='level')checked?filters.levels.add(value):filters.levels.delete(value);
+   else filters[name]=value;
+   filters.page=0;
+   render();
+   [...get('study-filters').elements].find(control=>control.name===name&&(control.tagName==='SELECT'||control.value===value))?.focus({preventScroll:true});
+ };
+ main.querySelectorAll('[data-practice-page]').forEach(button=>button.onclick=()=>{
+   filters.page+=Number(button.dataset.practicePage);
+   render();
+   get('study-count').focus();
+ });
+ main.querySelectorAll('[data-solution]').forEach(button=>button.onclick=()=>{
+   const solution=get(button.getAttribute('aria-controls'));
+   solution.hidden=!solution.hidden;
+   button.setAttribute('aria-expanded',String(!solution.hidden));
+   button.textContent=solution.hidden?'Show markscheme':'Hide markscheme';
+ });
+ main.querySelectorAll('[data-complete]').forEach(button=>button.onclick=()=>{
+   const id=button.dataset.complete;
+   completed.has(id)?completed.delete(id):completed.add(id);
+   save('mathprep-completed',[...completed]);
+   if(filters.view!=='all'){
+     render();
+     get('study-count').focus({preventScroll:true});
+   }else{
+     button.setAttribute('aria-pressed',String(completed.has(id)));
+     button.textContent=completed.has(id)?'✓ Completed':'Mark complete';
+   }
+ });
+}
+const archiveSources={
+ aa:'https://dl.ibdocs.re/past-papers-by-subject/mathematics-analysis-and-approaches',
+ ai:'https://dl.ibdocs.re/past-papers-by-subject/mathematics-applications-and-interpretation'
+};
+const escapeText=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const archiveFilter={session:'',paper:''};
+function paperTitle(p){
+ return `${p.session} · Paper ${p.paper}${p.zone?` · TZ${p.zone}`:''}`;
+}
+function papers(unit){
+ return title('Past papers','Browse English-language papers by course, session and topic.')+coursePicker()+paperLibrary(unit,false);
+}
+function paperLibrary(unit,locked){
+
+ const list=pastPapers.filter(p=>p.course===activeCourse.id);
+ const sessions=[...new Set(list.map(p=>p.session))].sort((a,b)=>Date.parse(b)-Date.parse(a));
+ return `<section class="panel paper-library">
+ <div class="paper-filters"><label for="paper-topic" ${locked?'hidden':''}>Topic<select id="paper-topic" ${locked?'disabled':''}><option value="">All topics</option>${topics().filter(t=>!t.bankTopic).map(t=>`<option value="${t.number}" ${t.number===Number(unit)?'selected':''}>${t.number}. ${t.name}</option>`).join('')}<option value="unclassified" ${unit==='unclassified'?'selected':''}>Unclassified questions</option></select></label>
+ <label for="paper-session">Session<select id="paper-session"><option value="">All sessions</option>${sessions.map(s=>`<option ${s===archiveFilter.session?'selected':''}>${escapeText(s)}</option>`).join('')}</select></label>
+ <label for="paper-number">Paper<select id="paper-number"><option value="">All papers</option>${[1,2,3].map(n=>`<option value="${n}" ${String(n)===archiveFilter.paper?'selected':''}>Paper ${n}</option>`).join('')}</select></label></div>
+ <p class="muted paper-note">Choose a question to see its original layout or a checked text rewrite. Files without a question index appear under All topics.</p>
+ <div id="paper-results"></div>
+ <a class="text-link muted" href="${archiveSources[activeCourse.id.slice(0,2)]}" target="_blank" rel="noopener">Browse the source archive ↗</a></section>`;
+}
+function setupPapers(){
+ const topic=get('paper-topic'),session=get('paper-session'),number=get('paper-number'),result=get('paper-results');
+ function update(){
+   archiveFilter.session=session.value;archiveFilter.paper=number.value;
+   const unit=topic.value;
+   const chapterNames=topics().map(t=>t.name);
+   const list=pastPapers.filter(p=>p.course===activeCourse.id&&(!session.value||p.session===session.value)&&(!number.value||p.paper===Number(number.value)))
+     .map(p=>({...p,visible:unit?p.questions.filter(q=>unit==='unclassified'?!q.t.length:q.t.includes(Number(unit))):p.questions}))
+     .filter(p=>!unit||p.visible.length)
+     .sort((a,b)=>Date.parse(b.session)-Date.parse(a.session)||a.paper-b.paper||a.zone.localeCompare(b.zone));
+   result.innerHTML=`<p class="status" role="status">${list.length} papers · ${list.reduce((sum,p)=>sum+p.visible.length,0)} indexed question references</p>`+
+   (list.length?list.map(p=>`<details class="paper-result"><summary><strong>${escapeText(paperTitle(p))}</strong><span>${p.visible.length?`${p.visible.length} questions`:'Source document'}</span></summary>
+   <div class="paper-body"><a class="secondary" href="${p.url}" target="_blank" rel="noopener">Open source paper ↗</a>${p.markscheme?` <a class="secondary" href="${p.markscheme}" target="_blank" rel="noopener">Markscheme ↗</a>`:''}
+   <p class="muted paper-source-label">${escapeText(p.label)}${p.partial?' · Partial or unverified question index':p.reviewed?' · Topic tags reviewed':''}</p>
+   ${p.visible.length?`<ul>${p.visible.map(q=>`<li><a data-paper-question="${paperQuestionId(p,q)}" href="${paperQuestionUrl(p,q)}" target="_blank" rel="noopener">Question ${q.n} ↗</a><span>${q.m} marks</span><small>${q.t.length?q.t.map(t=>chapterNames[t-1]).join(' · '):'Unclassified'}</small></li>`).join('')}</ul>`:'<p class="muted">Use the source paper to browse questions.</p>'}</div></details>`).join(''):'<p class="muted">No papers match these filters.</p>');
+ }
+ result.onclick=event=>{
+   const link=event.target.closest('a[data-paper-question]');
+   if(!link||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0)return;
+   const entry=paperQuestions.get(link.dataset.paperQuestion);
+   if(!entry)return;
+   event.preventDefault();
+   const viewer=get('paper-viewer');
+   get('paper-viewer-title').textContent=`Question ${entry.question.n}`;
+   get('paper-viewer-content').innerHTML=paperQuestionBody(entry);
+   viewer.showModal();
+   setupPaperPages(viewer);
+ };
+ topic.onchange=()=>{
+   history.replaceState(null,'',topic.value?`#papers/${topic.value}`:'#papers');
+   update();
+ };
+ session.onchange=number.onchange=update;
+ update();
+}
+function paperQuestionBody(entry){
+ const {paper,question,text,rewritten}=entry;
+ const hasPage=question.p>=1&&question.p<=paper.pages;
+ const slug=paper.url.split('/').at(-1);
+ const source=paperQuestionUrl(paper,question);
+ const transcript=text?`<p class="paper-transcript">${escapeText(text.text)}</p>`:'';
+ return `<p class="paper-attribution">${escapeText(paperTitle(paper))} · Question ${question.n} · ${question.m} marks</p>
+ ${rewritten?transcript:''}
+ ${hasPage?`<details class="paper-page" data-paper-slug="${slug}" data-page="${question.p}" data-page-count="${paper.pages}" ${rewritten?'':'open'}>
+ <summary>Original paper page</summary>
+ <div class="paper-page-controls"><button class="secondary" type="button" data-page-step="-1">Previous page</button><span class="muted" data-page-status role="status"></span><button class="secondary" type="button" data-page-step="1">Next page</button></div>
+ <img class="paper-page-image" alt="Original source paper page with the question’s notation and layout">
+ <p class="muted" data-page-error hidden>Could not load this paper page. Open the source PDF below or <button type="button" class="secondary" data-retry-paper>Try again</button>.</p></details>`:''}
+ ${!rewritten&&text?`<details class="solution"><summary>Read extracted text</summary><p class="muted">Check the paper page for exact mathematical notation and layout.</p>${transcript}</details>`:''}
+ ${!rewritten&&!hasPage?'<p class="muted">Open the source PDF to read the question.</p>':''}
+ <div class="actions"><a class="secondary" href="${source}" target="_blank" rel="noopener">Open source PDF ↗</a>
+ ${paper.markscheme?`<a class="secondary" href="${paper.markscheme}" target="_blank" rel="noopener">Markscheme ↗</a>`:''}</div>`;
+}
+
+let pdfRenderer;
+let detailedSolutionsPdf;
+
+function loadPdfRenderer(){
+ pdfRenderer??=import('/pdfjs/pdf.min.mjs').then(pdf=>{
+   pdf.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.min.mjs';
+   return pdf;
+ }).catch(error=>{pdfRenderer=undefined;throw error;});
+ return pdfRenderer;
+}
+
+const detailedWorkingObserver=new IntersectionObserver(entries=>{
+ for(const entry of entries){
+   if(!entry.isIntersecting)continue;
+   detailedWorkingObserver.unobserve(entry.target);
+   renderDetailedWorking(entry.target);
+ }
+});
+
+const detailedWorkingMutationObserver=new MutationObserver(records=>{
+ for(const record of records){
+   for(const node of record.removedNodes){
+     if(node.nodeType!==1)continue;
+     if(node.matches('[data-worked-id]'))detailedWorkingObserver.unobserve(node);
+     node.querySelectorAll('[data-worked-id]').forEach(item=>detailedWorkingObserver.unobserve(item));
+   }
+   for(const node of record.addedNodes){
+     if(node.nodeType!==1)continue;
+     if(node.matches('[data-worked-id]'))detailedWorkingObserver.observe(node);
+     node.querySelectorAll('[data-worked-id]').forEach(item=>detailedWorkingObserver.observe(item));
+   }
+ }
+});
+detailedWorkingMutationObserver.observe(main,{childList:true,subtree:true});
+
+async function renderDetailedWorking(container){
+ const status=container.querySelector('[role=status]');
+ try{
+   const pdf=await loadPdfRenderer();
+   detailedSolutionsPdf??=pdf.getDocument({
+     url:'/worked-solutions.pdf',disableRange:true,disableStream:true,isEvalSupported:false
+   }).promise.catch(error=>{detailedSolutionsPdf=undefined;throw error;});
+   const doc=await detailedSolutionsPdf;
+   for(const [number,top,bottom] of workedSolutionPages[container.dataset.workedId]){
+     if(!container.isConnected)return;
+     const page=await doc.getPage(number);
+     const scale=2;
+     const viewport=page.getViewport({scale});
+     const inset=50;
+     const canvas=document.createElement('canvas');
+     canvas.width=Math.ceil(viewport.width-2*inset*scale);
+     canvas.height=Math.ceil((bottom-top)*scale);
+     canvas.setAttribute('role','img');
+     canvas.setAttribute('aria-label',`Detailed working and mark allocations, PDF page ${number}`);
+     await page.render({canvas,viewport,transform:[1,0,0,1,-inset*scale,-top*scale]}).promise;
+     container.insertBefore(canvas,status);
+   }
+   status.remove();
+ }catch{
+   status.textContent='The detailed working could not load here. Open the source PDF or the original markscheme below.';
+ }
+}
+
+
+function setupPaperPages(root){
+ root.querySelectorAll('.paper-page').forEach(section=>{
+   const image=section.querySelector('img');
+   const message=section.querySelector('[data-page-error]');
+   const controls=[...section.querySelectorAll('[data-page-step]')];
+   const status=section.querySelector('[data-page-status]');
+   const maximum=Number(section.dataset.pageCount);
+   let page=Number(section.dataset.page);
+   let request=0;
+   let renderedPage;
+   async function load(){
+     if(!section.open||renderedPage===page)return;
+     const current=++request;
+     renderedPage=undefined;
+     const requestedPage=page;
+     const label=`PDF page ${page} of ${maximum}`;
+     const isCurrent=()=>current===request&&section.isConnected;
+     message.hidden=true;
+     image.hidden=true;
+     status.textContent=`${label} · Loading…`;
+     controls[0].disabled=page===1;
+     controls[1].disabled=page===maximum;
+     let documentTask;
+     try{
+       const pdf=await loadPdfRenderer();
+       if(!isCurrent())return;
+       documentTask=pdf.getDocument({
+         url:`/paper-pdf/${section.dataset.paperSlug}.pdf`,
+         disableRange:true, disableStream:true, isEvalSupported:false
+       });
+       const doc=await documentTask.promise;
+       if(!isCurrent())return;
+       const sourcePage=await doc.getPage(requestedPage);
+       const original=sourcePage.getViewport({scale:1});
+       const viewport=sourcePage.getViewport({scale:Math.min(2,1450/Math.max(original.width,original.height))});
+       const canvas=document.createElement('canvas');
+       canvas.width=Math.ceil(viewport.width);
+       canvas.height=Math.ceil(viewport.height);
+       await sourcePage.render({canvas,viewport}).promise;
+       if(!isCurrent())return;
+       image.src=canvas.toDataURL();
+       image.hidden=false;
+       status.textContent=label;
+       renderedPage=requestedPage;
+     }catch{
+       if(!isCurrent())return;
+       status.textContent=label;
+       message.hidden=false;
+     }finally{
+       if(documentTask)await documentTask.destroy().catch(()=>{});
+     }
+   }
+   section.ontoggle=()=>{
+     if(section.open)load();
+     else request++;
+   };
+   controls.forEach(button=>button.onclick=()=>{
+     page+=Number(button.dataset.pageStep);
+     load();
+   });
+   section.querySelector('[data-retry-paper]').onclick=load;
+   load();
+ });
+}
+
+const dailyQueues=new Map();
+const dailyState=new Map();
+const dailySources=[['mixed','Mixed'],['original','Original'],['past','Past paper']];
+let dailySource='mixed';
+function localDay(){
+ const date=new Date();
+ return `${date.getFullYear()}-${date.getMonth()+1}-${date.getDate()}`;
+}
+function nextDaily(course,source){
+ const key=`${course.id}/${source}`;
+ let queue=dailyQueues.get(key);
+ if(!queue?.length){
+   queue=source==='original'
+     ? practiceQuestions.filter(q=>q.course===course.id&&!q.challenge&&(course.id!=='aahl'||q.bankCode))
+     : [...new Map([...paperQuestions.values()]
+         .filter(q=>q.paper.course===course.id&&q.text?.daily)
+         .map(q=>[q.text.text.replace(/\s+/g,' '),q])).values()];
+   for(let i=queue.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [queue[i],queue[j]]=[queue[j],queue[i]];
+   }
+   dailyQueues.set(key,queue);
+ }
+ return queue.pop();
+}
+function dailyEntry(previous){
+ const order=dailySource==='mixed'
+   ? previous?.kind==='past'?['original','past']:['past','original']
+   : [dailySource];
+ for(const kind of order){
+   const item=nextDaily(activeCourse,kind);
+   if(item)return {kind,item};
+ }
+ return null;
+}
+function currentDaily(){
+ const key=`${localDay()}/${activeCourse.id}/${dailySource}`;
+ if(!dailyState.has(key))dailyState.set(key,dailyEntry());
+ return {key,entry:dailyState.get(key)};
+}
+const tenSessions=new Map();
+const tenSettings=new Map();
+
+function shuffled(items){
+ const copy=[...items];
+ for(let i=copy.length-1;i>0;i--){
+   const j=Math.floor(Math.random()*(i+1));
+   [copy[i],copy[j]]=[copy[j],copy[i]];
+ }
+ return copy;
+}
+
+function tenQuestionPool(source,level){
+ const original=source==='past'?[]:practiceQuestions
+   .filter(q=>q.course===activeCourse.id&&(activeCourse.id!=='aahl'||q.bankCode))
+   .filter(q=>level==='all'||difficultyOf(q)===level)
+   .map(item=>({kind:'original',item,marks:item.marks,level:difficultyOf(item)}));
+ const past=source==='original'?[]:[...new Map([...paperQuestions.values()]
+   .filter(q=>q.paper.course===activeCourse.id&&q.text?.daily&&q.paper.markscheme&&q.question.m>0)
+   .map(q=>[q.text.text.replace(/\s+/g,' '),q])).values()]
+   .map(item=>({kind:'past',item,marks:Number(item.question.m),
+     level:item.question.m<=4?'Easy':item.question.m<=8?'Medium':'Hard'}))
+   .filter(q=>level==='all'||q.level===level);
+ return {original,past};
+}
+
+function startTenQuestionSet({source,level}){
+ const {original,past}=tenQuestionPool(source,level);
+ if(original.length+past.length<10)return;
+ const originals=source==='mixed'?Math.min(original.length,Math.max(5,10-past.length)):Math.min(10,original.length);
+ const entries=shuffled([...shuffled(original).slice(0,originals),...shuffled(past).slice(0,10-originals)]);
+ tenSessions.set(activeCourse.id,{entries,results:[]});
+}
+
+function tenMarkscheme(entry){
+ if(entry.kind==='original')return workedSolution(entry.item);
+ const {paper,question}=entry.item;
+ return `<p>Use the official markscheme for question ${question.n}.</p>
+ <a class="secondary" href="${escapeText(paper.markscheme)}" target="_blank" rel="noopener">Open official markscheme</a>`;
+}
+
+function tenFeedback(result,entry){
+ if(!result)return '<p class="muted">Continued without an AI score.</p>';
+ return `<p><strong>Estimated marks: ${result.score}/${entry.marks}</strong></p>
+ <p>${escapeText(result.summary)}</p>
+ <ul>${result.steps.map(step=>`<li>${escapeText(step.criterion)} · ${step.awarded}/1 — ${escapeText(step.comment)}</li>`).join('')}</ul>
+ <p>${escapeText(result.advice)}</p>`;
+}
+
+function tenQuestionView(configure, route='practice-set'){
+ let session=tenSessions.get(activeCourse.id);
+ if(!configure&&!session){
+   startTenQuestionSet(tenSettings.get(activeCourse.id)??{source:'mixed',level:'all'});
+   session=tenSessions.get(activeCourse.id);
+ }
+ const settings=tenSettings.get(activeCourse.id)??{source:'mixed',level:'all'};
+ if(configure||!session){
+   const {original,past}=tenQuestionPool(settings.source,settings.level);
+   const count=original.length+past.length;
+   return `<form id="ten-setup" class="panel ten-panel"><h2>Build a 10-question set</h2>
+   <div class="ten-settings"><label>Question source<select name="source">${dailySources.map(([key,label])=>`<option value="${key}" ${settings.source===key?'selected':''}>${label}</option>`).join('')}</select></label>
+   <label>Difficulty<select name="level">${[['all','Any difficulty'],...['Easy','Medium','Hard','Ultra'].map(v=>[v,v])].map(([key,label])=>`<option value="${key}" ${settings.level===key?'selected':''}>${label}</option>`).join('')}</select></label></div>
+   <p class="muted" role="status">${count} eligible questions (${original.length} original, ${past.length} past paper).${count<10?' Choose broader filters to start a full set.':''}</p>
+   <p class="muted">Submit your working for AI marking where available. Past-paper difficulty is estimated from marks.</p>
+   ${session?`<a class="text-link" href="#${route}">Return to current set</a>`:''}
+   <button class="primary" ${count<10?'disabled':''}>Start set</button></form>`;
+ }
+ const {entries,results}=session;
+ if(results.length===entries.length){
+   const graded=results.filter(Boolean).length;
+   const score=results.reduce((sum,result)=>sum+(result?.score??0),0);
+   const max=entries.reduce((sum,entry,index)=>sum+(results[index]?entry.marks:0),0);
+   return `<section class="panel ten-panel"><h2>Set complete</h2>
+   <p class="ten-score">${graded?`${score} / ${max} estimated marks`:'No AI score recorded'}</p>
+   <p class="muted">${graded} of ${entries.length} questions graded by AI</p>
+   <ol class="ten-results">${entries.map((entry,i)=>`<li><details><summary>Question ${i+1} · ${results[i]?`${results[i].score}/${entry.marks}`:'Unscored'}</summary>
+   ${tenFeedback(results[i],entry)}<details class="solution"><summary>Full markscheme</summary>${tenMarkscheme(entry)}</details></details></li>`).join('')}</ol>
+   <a class="primary" href="#${route}/setup">Build another set</a></section>`;
+ }
+ const entry=entries[results.length];
+ const {kind,item,marks,level}=entry;
+ const isPast=kind==='past';
+ const body=isPast?paperQuestionBody(item):questionBody(item);
+ return `<section class="panel ten-panel"><h2>Question ${results.length+1} of 10</h2>
+ <p class="muted">${isPast?'Past paper':'Original'} · ${level} · ${marks} marks</p>${body}
+ ${isPast?'':`<details class="solution"><summary>Get AI marking</summary>
+ <form id="ten-ai"><label>Typed working<textarea name="working" maxlength="8000"></textarea></label>
+ <label>Photo of your working<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+ <button class="secondary" disabled>Submit answer</button>
+ <p class="muted" id="ten-ai-status" role="status">Checking whether AI marking is available…</p>
+ </form></details>`}
+ <details class="solution" id="ten-markscheme"><summary>Full markscheme</summary>${tenMarkscheme(entry)}</details>
+ <button class="secondary" type="button" id="ten-continue">Continue without a score</button>
+ ${results.length&&results.at(-1)?`<details class="solution"><summary>Feedback for Question ${results.length}</summary>${tenFeedback(results.at(-1),entries[results.length-1])}</details>`:''}
+ </section>`;
+}
+
+function setupTenAi(courseId){
+ const form=get('ten-ai');
+ if(!form)return;
+ const status=get('ten-ai-status');
+ const button=form.querySelector('button');
+ fetch('/api/status').then(response=>response.json()).then(({available})=>{
+   button.disabled=!available;
+   status.textContent=available?'':'AI marking needs a configured API key. You can still view the markscheme and continue.';
+ }).catch(()=>{status.textContent='The grading server is unavailable.';});
+ form.onsubmit=async event=>{
+   event.preventDefault();
+   const session=tenSessions.get(courseId);
+   const entry=session.entries[session.results.length];
+   const working=form.elements.working.value.trim();
+   const photo=form.elements.photo.files[0];
+   if(!working&&!photo){status.textContent='Type your working or choose a photo.';return;}
+   if(photo&&(!['image/jpeg','image/png','image/webp'].includes(photo.type)||photo.size>5*1024*1024)){
+     status.textContent='Choose a JPG, PNG or WebP up to 5 MB.';
+     return;
+   }
+   button.disabled=true;
+   status.textContent='Reviewing your working…';
+   try{
+     const image=photo?await new Promise((resolve,reject)=>{
+       const reader=new FileReader();
+       reader.onload=()=>resolve(reader.result);
+       reader.onerror=()=>reject(new Error('Could not read the photo.'));
+       reader.readAsDataURL(photo);
+     }):null;
+     const response=await fetch('/api/grade',{method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({id:entry.item.id,working,image})});
+     const data=await response.json();
+     if(!response.ok)throw new Error(data.error);
+     if(!form.isConnected)return;
+     const canUse=data.readable&&Number.isInteger(data.score)&&data.score>=0&&data.score<=entry.marks;
+     if(!canUse){
+       status.textContent='The grader could not read or score this answer. Try again or continue without a score.';
+       return;
+     }
+     session.results.push(data);
+     render();
+     main.querySelector('.ten-panel h2')?.scrollIntoView({block:'start'});
+   }catch(error){status.textContent=error.message||'AI marking failed. Try again.';}
+   finally{button.disabled=false;}
+ };
+}
+
+function setupTenQuestions(route='practice-set'){
+ const courseId=activeCourse.id;
+ const form=get('ten-setup');
+ if(form){
+   form.onchange=event=>{
+     tenSettings.set(courseId,Object.fromEntries(new FormData(form)));
+     render();
+     get('ten-setup').elements.namedItem(event.target.name)?.focus({preventScroll:true});
+   };
+   form.onsubmit=event=>{
+     event.preventDefault();
+     const {source,level}=Object.fromEntries(new FormData(form));
+     startTenQuestionSet({source,level});
+     location.hash=route;
+   };
+ }
+ setupTenAi(courseId);
+ const next=get('ten-continue');
+ if(next)next.onclick=()=>{
+   tenSessions.get(courseId).results.push(null);
+   render();
+   main.querySelector('.ten-panel h2')?.scrollIntoView({block:'start'});
+ };
+
+}
+
+function daily(part,id){
+ const modes=`<nav class="practice-switch daily-modes" aria-label="Daily Practice mode">
+ <a href="#daily" class="${part==='ten'?'':'active'}">One question at a time</a>
+ <a href="#daily/ten" class="${part==='ten'?'active':''}">10-question set</a></nav>`;
+ if(part==='ten')return title('Daily Practice',activeCourse.name)+coursePicker()+modes+
+   (id==='setup'?'':'<p class="daily-modes"><a class="text-link" href="#daily/ten/setup">Set options</a></p>')+
+   tenQuestionView(id==='setup','daily/ten');
+
+ const {entry}=currentDaily();
+ const log=read('mathprep-daily',{});
+ const count=log[localDay()]??0;
+ const sourceButtons=dailySources.map(([id,label])=>`<button type="button" class="${dailySource===id?'active':''}" aria-pressed="${dailySource===id}" data-daily-source="${id}">${label}</button>`).join('');
+ let card='<p class="muted">No readable past-paper questions are available in this course. Choose Mixed or Original to continue.</p>';
+ if(entry?.kind==='past')card=`<span class="tag">Past paper</span><h2>Question ${entry.item.question.n}</h2>${paperQuestionBody(entry.item)}`;
+ if(entry?.kind==='original'){
+   const q=entry.item;
+   card=`<span class="tag">Original</span><span class="tag">${q.marks} marks</span><h2>${q.title}</h2>${questionBody(q)}
+   <details class="solution"><summary>Worked solution and marks</summary>${workedSolution(q)}</details>
+   <div class="actions"><a class="secondary" href="#checker/${q.id}">${icon('spark')} Check my answer</a></div>`;
+ }
+ return title('Daily Practice','Keep going at your own pace with original questions, past papers, or both.')+coursePicker()+modes+
+ `<div class="daily-bar"><div class="practice-switch" aria-label="Daily question source">${sourceButtons}</div><span class="muted">${count} completed today</span></div>
+ <article class="panel daily-card">${card}${entry?`<div class="actions daily-actions"><button class="primary" id="daily-next">Complete &amp; next ${icon('arrow')}</button><button class="secondary" id="daily-skip">Skip question</button></div>`:''}</article>`;
+}
+function setupDaily(){
+ main.querySelectorAll('[data-daily-source]').forEach(button=>button.onclick=()=>{
+   dailySource=button.dataset.dailySource;
+   render();
+   main.querySelector('[data-daily-source="'+dailySource+'"]')?.focus({preventScroll:true});
+ });
+ function advance(complete,id){
+   const {key,entry}=currentDaily();
+   if(complete){
+     const day=localDay(),log=read('mathprep-daily',{});
+     save('mathprep-daily',{...log,[day]:(log[day]??0)+1});
+     if(entry.kind==='original'){
+       completed.add(entry.item.id);
+       save('mathprep-completed',[...completed]);
+     }
+   }
+   dailyState.set(key,dailyEntry(entry));
+   render();
+   get(id)?.focus({preventScroll:true});
+ }
+ if(get('daily-next'))get('daily-next').onclick=()=>advance(true,'daily-next');
+ if(get('daily-skip'))get('daily-skip').onclick=()=>advance(false,'daily-skip');
+}
+function progress(){
+ const completedTypes=new Set(questions.filter(q=>completed.has(q.id)).map(questionTypeKey));
+ return title('My progress','Track the questions you’ve marked complete on this device.')+coursePicker()+`<section class="panel"><h2>${activeCourse.name} progress</h2>${visibleTopics().map(t=>{
+   const list=forTopic(t.number);const done=list.filter(q=>completedTypes.has(questionTypeKey(q))).length;
+   return `<div class="progress-row"><a href="#practice/${t.number}" class="text-link">${t.name}</a><progress aria-label="${t.name}" value="${done}" max="${list.length}"></progress><span class="muted">${done}/${list.length}</span></div>`;
+ }).join('')}</section>`;
+}
+function checker(id){
+ const q=questions.find(item=>item.id===id);
+ return title('Answer checker','Review your working against the question’s marking criteria.')+
+ `<div class="checker-layout"><form class="panel" id="grade"><h2>Submit your solution</h2>
+ <label for="question">Practice question</label><select id="question">${topics().filter(topic=>visibleTopics().includes(topic)||topic.number===q?.topic).map(topic=>`<optgroup label="${topic.name}">${[...forTopic(topic.number),...(q?.topic===topic.number&&!practiceQuestions.includes(q)?[q]:[])].map(item=>`<option value="${item.id}" ${q===item?'selected':''}>${item.challenge?'Ultra':item.bankCode??`${topic.number}.${item.subtopic}`} · ${item.title}</option>`).join('')}</optgroup>`).join('')}</select>
+ <div id="checker-prompt"></div>
+ <label for="photo">Photo of your working</label><div class="upload"><input type="file" id="photo" accept="image/png,image/jpeg,image/webp"><p class="muted">JPG, PNG or WebP · up to 5 MB</p><img id="photo-preview" alt="Preview of your submitted working" hidden></div>
+ <label for="working">Typed working (optional if you upload a photo)</label><textarea id="working" maxlength="8000" placeholder="Enter your steps, one per line"></textarea>
+ <p class="status" id="grader-status" role="status">Checking whether AI feedback is available…</p>
+ <div class="actions"><button class="primary" id="grade-button" disabled>${icon('spark')} Check answer</button><button class="secondary" type="button" id="rubric">Show marking guide</button></div></form>
+ <section class="panel feedback" id="feedback" aria-live="polite"><h2>Feedback</h2><p class="muted">Your estimated marks and advice will appear here. You can also use the marking guide to check your own steps.</p></section></div>`;
+}
+const get=id=>document.getElementById(id);
+function setupChecker(){
+ const form=get('grade'),pick=get('question'),preview=get('photo-preview'),file=get('photo'),status=get('grader-status'),button=get('grade-button'),feedback=get('feedback');
+ const question=()=>questions.find(q=>q.id===pick.value);
+ let previewUrl,available=false;
+ let changed=false;
+ function resetFeedback(){
+   get('checker-prompt').innerHTML=questionBody(question());
+   feedback.innerHTML='<h2>Feedback</h2><p class="muted">Your estimated marks and advice will appear here. You can also use the marking guide to check your own steps.</p>';
+ }
+ resetFeedback();
+ pick.onchange=()=>{changed=true;resetFeedback();};
+ file.onchange=()=>{
+   if(previewUrl)URL.revokeObjectURL(previewUrl);
+   preview.removeAttribute('src');preview.hidden=true;
+   const photo=file.files[0];
+   if(photo&&(!['image/jpeg','image/png','image/webp'].includes(photo.type)||photo.size>5*1024*1024)){
+      file.value='';status.textContent='Choose a JPG, PNG or WebP image up to 5 MB.';return;
+   }
+   if(photo){
+      previewUrl=URL.createObjectURL(photo);
+      preview.onload=()=>URL.revokeObjectURL(previewUrl);
+      preview.src=previewUrl;preview.hidden=false;
+   }
+   showAvailability();
+ };
+ function showAvailability(){status.textContent=available?'Submitting sends your working to the configured AI provider.':'AI feedback needs a server API key. The marking guide is available now.';}
+ fetch('/api/status').then(r=>r.json()).then(data=>{available=data.available;button.disabled=!available;showAvailability();}).catch(()=>{status.textContent='The grading server is unavailable. You can still use the marking guide.';});
+ get('rubric').onclick=()=>{
+   changed=true;
+   const q=question();
+   feedback.innerHTML=`<h2>Marking guide</h2><p class="muted">${q.marks} marks available · Compare the criteria with your own working.</p>${workedSolution(q)}`;
+ };
+ form.onsubmit=async event=>{
+   event.preventDefault();
+   const working=get('working').value.trim(),photo=file.files[0];
+   if(!working&&!photo){status.textContent='Add a photo or type your working first.';return;}
+   const id=question().id;
+   button.disabled=true;changed=false;status.textContent='Reviewing your solution…';
+   try{
+     const image=photo?await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(photo);}):null;
+     const response=await fetch('/api/grade',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,working,image})});
+     const data=await response.json();
+     if(!response.ok)throw new Error(data.error);
+     if(!changed){
+       feedback.replaceChildren();
+       const append=(parent,tag,value)=>{const item=document.createElement(tag);item.textContent=value;parent.append(item);return item;};
+       append(feedback,'h2',data.readable?`Estimated marks: ${data.score}/${data.max}`:'Insufficient readable working');
+       append(feedback,'p',data.summary);
+       const list=append(feedback,'ul','');
+       data.steps.forEach(step=>append(list,'li',`${step.criterion} · ${step.awarded}/1 — ${step.comment}`));
+       append(feedback,'h3','Next step');append(feedback,'p',data.advice);
+     }
+     showAvailability();
+   }catch(error){status.textContent=error.message||'Grading failed. Try again.';}
+   finally{button.disabled=!available;}
+ };
+}
+function drawGraph(){
+ const canvas=get('graph');
+ if(!canvas)return;
+ const rect=canvas.getBoundingClientRect(),scale=window.devicePixelRatio||1;
+ canvas.width=rect.width*scale;canvas.height=rect.height*scale;
+ const ctx=canvas.getContext('2d');ctx.scale(scale*rect.width/460,scale*rect.height/280);
+ ctx.strokeStyle='#b9a2ff55';ctx.lineWidth=1;
+ for(let x=14;x<460;x+=26){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,280);ctx.stroke();}
+ for(let y=10;y<280;y+=26){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(460,y);ctx.stroke();}
+ ctx.strokeStyle='#aa91f0';ctx.beginPath();ctx.moveTo(40,166);ctx.lineTo(446,166);ctx.moveTo(258,18);ctx.lineTo(258,256);ctx.moveTo(440,161);ctx.lineTo(446,166);ctx.lineTo(440,171);ctx.moveTo(253,24);ctx.lineTo(258,18);ctx.lineTo(263,24);ctx.stroke();
+ const curve=x=>208-.0055*(x-286)**2;
+ ctx.beginPath();ctx.moveTo(70,curve(70));for(let x=71;x<=458;x++)ctx.lineTo(x,curve(x));ctx.lineTo(458,280);ctx.lineTo(70,280);ctx.closePath();
+ const gradient=ctx.createLinearGradient(0,55,0,280);gradient.addColorStop(0,'#8055f351');gradient.addColorStop(1,'#8055f304');ctx.fillStyle=gradient;ctx.fill();
+ ctx.beginPath();for(let x=70;x<=458;x++)x===70?ctx.moveTo(x,curve(x)):ctx.lineTo(x,curve(x));ctx.strokeStyle='#7953f2';ctx.lineWidth=3.5;ctx.stroke();
+ for(const x of [198,286,373]){ctx.beginPath();ctx.arc(x,curve(x),5,0,2*Math.PI);ctx.fillStyle='#7550ec';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke();}
+ ctx.font='italic 19px Georgia';ctx.fillStyle='#825dc9';ctx.fillText('f(x)',383,94);ctx.fillText('x',432,188);ctx.fillText('y',270,29);ctx.font='italic 25px Georgia';ctx.fillStyle='#9875de';ctx.fillText('∫ f(x) dx',119,229);ctx.fillText('π',334,60);
+}
+function render(){
+ let [view='dashboard',part,id]=(location.hash.slice(1)||'dashboard').split('/');
+ if(view!=='practice-set'&&!navItems.some(item=>item[0]===view))view='dashboard';
+ if(view==='checker'&&part){
+   const q=questions.find(item=>item.id===part);
+   if(q){activeCourse=courses.find(c=>c.id===q.course);save('mathprep-course',activeCourse.id);}
+ }
+ if(view==='practice'&&id){
+   const q=questions.find(item=>item.id===id&&item.course===activeCourse.id);
+   if(q&&String(q.topic)!==part){
+     part=String(q.topic);
+     history.replaceState(null,'',`#practice/${part}/${id}`);
+   }
+ }
+ get('nav').innerHTML=navItems.filter(([key])=>key!=='practice').map(([key,label,symbol])=>`<a href="#${key}" ${key===view?'class="active" aria-current="page"':''}>${icon(symbol)}${label}</a>`).join('');
+ get('crumb').textContent=navItems.find(item=>item[0]===view)?.[1]??'10-question practice';
+ main.innerHTML=({dashboard,'practice-set':()=>title('10-question practice',activeCourse.name)+
+   (part==='setup'?'':'<p class="daily-modes"><a class="text-link" href="#practice-set/setup">Set options</a></p>')+
+   tenQuestionView(part==='setup'),practice:()=>practice(Number(part),id),papers:()=>papers(part),daily:()=>daily(part,id),checker:()=>checker(part),progress})[view]();
+ main.querySelectorAll('[data-course]').forEach(item=>item.onclick=()=>{
+   activeCourse=courses.find(c=>c.id===item.dataset.course);
+   save('mathprep-course',activeCourse.id);
+   if(view==='practice'&&part)history.replaceState(null,'','#practice');
+   archiveFilter.session='';archiveFilter.paper='';
+   if(view==='papers')history.replaceState(null,'','#papers');
+   render();
+   main.querySelector('[data-course="'+activeCourse.id+'"]')?.focus({preventScroll:true});
+ });
+ if(view==='checker')setupChecker();
+ if(view==='papers'||view==='practice'&&id==='past'&&get('paper-results'))setupPapers();
+ if(view==='daily'){if(part==='ten')setupTenQuestions('daily/ten');else setupDaily();setupPaperPages(main);}
+ if(view==='practice-set'){setupTenQuestions();setupPaperPages(main);}
+ if(view==='dashboard')drawGraph();
+ if(view==='practice')setupPractice(Number(part));
+}
+window.addEventListener('resize',drawGraph);
+window.addEventListener('hashchange',()=>{document.querySelector('.sidebar').classList.remove('open');get('menu').setAttribute('aria-expanded','false');render();window.scrollTo(0,0);});
+get('menu').setAttribute('aria-expanded','false');
+get('menu').onclick=()=>get('menu').setAttribute('aria-expanded',document.querySelector('.sidebar').classList.toggle('open'));
+get('help').onclick=()=>get('guide').showModal();
+get('close').onclick=()=>get('guide').close();
+get('paper-viewer').addEventListener('close',()=>get('paper-viewer-content').replaceChildren());
+
+render();
