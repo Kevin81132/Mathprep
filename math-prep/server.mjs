@@ -36,24 +36,23 @@ const files={
  '/ai-setup':['README.md','text/plain']
 };
 const byId=new Map(questions.map(q=>[q.id,q]));
+const loadedRubricCourses=new Set();
 
-async function loadRvQuestions(){
+async function getQuestionForGrading(id){
+ if(byId.has(id))return byId.get(id);
+ if(typeof id!=='string'||!id.startsWith('rv_'))return null;
+ const courseSlug=id.split('-t')[0];
+ if(!/^[a-z0-9_]+$/.test(courseSlug)||loadedRubricCourses.has(courseSlug))return null;
+ loadedRubricCourses.add(courseSlug);
  try{
-   const dir=fileURLToPath(new URL('public/rv-data/',import.meta.url));
-   const entries=await readdir(dir);
-   for(const name of entries){
-     if(!name.endsWith('.json'))continue;
-     const parsed=JSON.parse(await readFile(resolve(dir,name),'utf8'));
-     for(const q of parsed.questions??[]){
-       byId.set(q.id,{id:q.id,courseName:q.courseName||parsed.name,prompt:q.prompt,solutionText:q.solutionText,marks:q.marks||4});
-     }
-   }
-   console.log(`Loaded ${byId.size} total questions for AI grading.`);
+   const rubricPath=fileURLToPath(new URL(`public/rv-rubrics/${courseSlug}.json`,import.meta.url));
+   const map=JSON.parse(await readFile(rubricPath,'utf8'));
+   for(const [qId,qObj] of Object.entries(map))byId.set(qId,qObj);
  }catch(err){
-   console.warn('Could not load rv-data:',err?.message||err);
+   console.warn('Could not load rubric for',courseSlug,err?.message||err);
  }
+ return byId.get(id)??null;
 }
-await loadRvQuestions();
 const MB=1024*1024;
 const json=(response,status,value)=>{response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});response.end(JSON.stringify(value));};
 const fail=(status,message)=>Object.assign(new Error(message),{status});
@@ -102,7 +101,7 @@ async function review(request,response){
  if(request.headers['sec-fetch-site']==='cross-site')throw fail(403,'Submit answers from the practice website.');
  if(!request.headers['content-type']?.startsWith('application/json'))throw fail(415,'Use a JSON submission.');
  const body=await parse(request);
- const question=byId.get(body?.id),working=body?.working??'',image=body?.image??null;
+ const question=await getQuestionForGrading(body?.id),working=body?.working??'',image=body?.image??null;
  if(!question||typeof working!=='string'||working.length>8000||(!working.trim()&&!image))throw fail(400,'Choose a valid question and add your working.');
  if(image!==null&&(typeof image!=='string'||!validImage(image)))throw fail(400,'Choose a valid JPG, PNG or WebP up to 5 MB.');
  if(busy)throw fail(429,'The grader is reviewing another submission. Try again shortly.');
@@ -252,9 +251,10 @@ const server=http.createServer(async(request,response)=>{
    if(request.method==='GET'&&path==='/api/status')return json(response,200,{available:Boolean(key)});
    if(request.method==='POST'&&path==='/api/grade')return await review(request,response);
    if(request.method==='GET'&&/^\/rv-data\/[a-z0-9_]+\.json$/.test(path)){
-     const data=await readFile(new URL('public'+path,import.meta.url));
-     response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});
-     return response.end(data);
+     const filePath=fileURLToPath(new URL('public'+path,import.meta.url));
+     const info=await stat(filePath);
+     response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Content-Length':info.size,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});
+     return createReadStream(filePath).pipe(response);
    }
    if(request.method==='GET'&&/^\/pdfs\/[A-Za-z0-9_.-]+\.pdf$/.test(path)){
      const filePath=fileURLToPath(new URL('public'+path,import.meta.url));
