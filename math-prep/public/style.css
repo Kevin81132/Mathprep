@@ -909,6 +909,17 @@ body {
 .sg-done-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; background: var(--surface-alt); }
 
 /* Canvas Architectural Intro & Math Track Bar */
+body.sg-intro-active {
+  overflow: hidden;
+}
+body.sg-intro-active .rv-topbar {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(-100%) !important;
+}
+.rv-topbar {
+  transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.35s ease;
+}
 #sg-intro-canvas {
   position: absolute;
   inset: 0;

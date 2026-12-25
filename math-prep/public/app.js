@@ -991,7 +991,7 @@ document.addEventListener('pointerdown',event=>{
   setTimeout(()=>ripple.remove(),580);
 });
 
-// 60 FPS Canvas Architectural Opening Scene: Equations -> Rising Pillars -> Building -> Doors Part Open
+// 60 FPS True 3D Architectural Opening Scene: Colorful Equations -> 3D Pillars, Dome, Pediment & Orbiting Elements -> Grand Portal Open
 function playArchitecturalIntro(force=false){
   const intro=get('sg-intro');
   const canvas=get('sg-intro-canvas');
@@ -1001,6 +1001,7 @@ function playArchitecturalIntro(force=false){
   try{seen=Boolean(sessionStorage.getItem('sg-intro-seen'));}catch{}
   if(!force&&(reduced||seen))return;
 
+  document.body.classList.add('sg-intro-active');
   intro.hidden=false;
   intro.classList.remove('sg-intro-exit');
   const ctx=canvas.getContext('2d');
@@ -1010,15 +1011,26 @@ function playArchitecturalIntro(force=false){
   resize();
   window.addEventListener('resize',resize);
 
-  const equations=['∫ f(x) dx','e^(iπ)+1=0','sin²θ+cos²θ=1','ΔG=ΔH−TΔS','PV=nRT','F=ma','E=mc²','dy/dx','∑ uₙ','lim x→∞','a²+b²=c²','∇·E=ρ/ε₀'];
-  const stars=Array.from({length:70},()=>({x:Math.random(),y:Math.random()*0.68,r:Math.random()*1.6+0.4,p:Math.random()*Math.PI*2}));
-  const sparks=Array.from({length:48},(_,i)=>({col:i%6,y:Math.random(),speed:0.35+Math.random()*0.55,dx:(Math.random()-0.5)*28,r:Math.random()*2+1}));
+  const equations=['∫ f(x) dx','e^(iπ)+1=0','sin²θ+cos²θ=1','ΔG=ΔH−TΔS','PV=nRT','F=ma','E=mc²','dy/dx','∑ uₙ','∇·E=ρ/ε₀','λ=h/p','a²+b²=c²','lim x→∞','P(A|B)'];
+  const palette=['#60a5fa','#38bdf8','#34d399','#fbbf24','#f472b6','#a78bfa'];
+  const stars=Array.from({length:110},()=>({
+    x:Math.random(),y:Math.random()*0.66,r:Math.random()*1.8+0.4,p:Math.random()*Math.PI*2,
+    hue:palette[Math.floor(Math.random()*palette.length)]
+  }));
+  const sparks=Array.from({length:85},(_,i)=>({
+    x:(Math.random()-0.5)*760,z:-120+Math.random()*280,y:Math.random(),
+    speed:0.28+Math.random()*0.52,r:Math.random()*2.3+0.9,color:palette[i%palette.length]
+  }));
+
+  // 3D Octahedron/Gem vertices & edges for left floating sculpture
+  const gemV=[[0,1,0],[1,0,0],[0,0,1],[-1,0,0],[0,0,-1],[0,-1,0]];
+  const gemE=[[0,1],[0,2],[0,3],[0,4],[5,1],[5,2],[5,3],[5,4],[1,2],[2,3],[3,4],[4,1]];
 
   const easeOut=t=>1-Math.pow(1-Math.max(0,Math.min(1,t)),3);
   const easeInOut=t=>t<0.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
   const prog=(t,a,b)=>Math.max(0,Math.min(1,(t-a)/(b-a)));
 
-  const DURATION=3900;
+  const DURATION=4800;
   let startTime=null;
   let rafId=0;
   let finished=false;
@@ -1029,6 +1041,7 @@ function playArchitecturalIntro(force=false){
     cancelAnimationFrame(rafId);
     window.removeEventListener('resize',resize);
     try{sessionStorage.setItem('sg-intro-seen','1');}catch{}
+    document.body.classList.remove('sg-intro-active');
     intro.classList.add('sg-intro-exit');
     setTimeout(()=>{intro.hidden=true;intro.classList.remove('sg-intro-exit');},460);
   };
@@ -1039,9 +1052,110 @@ function playArchitecturalIntro(force=false){
   skipBtn?.addEventListener('click',onSkip,{once:true});
   window.addEventListener('keydown',onKey,{once:true});
 
+  // 3D Camera Projection (Y-up world space, camera looking toward +Z)
+  function makeCamera(t){
+    const orbit=Math.sin(t*Math.PI)*0.19*(1-prog(t,0.75,0.95));
+    const dolly=easeInOut(prog(t,0.76,1.0))*360;
+    const camX=Math.sin(orbit)*520;
+    const camY=125+easeOut(prog(t,0.1,0.7))*38-easeInOut(prog(t,0.76,1.0))*35;
+    const camZ=-680+easeOut(prog(t,0.0,0.45))*70+dolly;
+    const yaw=-orbit*0.65;
+    const pitch=-0.06+easeOut(prog(t,0.15,0.68))*0.04;
+    const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+    const fov=Math.min(W,H)*0.96;
+    const horizonY=H*0.60;
+    return (x,y,z)=>{
+      const dx=x-camX,dy=y-camY,dz=z-camZ;
+      const rx=dx*cy+dz*sy;
+      const rz1=-dx*sy+dz*cy;
+      const ry=dy*cp-rz1*sp;
+      const rz=dy*sp+rz1*cp;
+      if(rz<18)return null;
+      const s=fov/rz;
+      return {x:W/2+rx*s,y:horizonY-ry*s,s,z:rz};
+    };
+  }
+
+  function line3D(proj,p1,p2,color,width=1.4,glow=0){
+    const a=proj(p1[0],p1[1],p1[2]),b=proj(p2[0],p2[1],p2[2]);
+    if(!a||!b)return;
+    ctx.save();
+    ctx.strokeStyle=color;
+    ctx.lineWidth=Math.max(0.6,width*Math.min(1.8,(a.s+b.s)*0.55));
+    if(glow>0){ctx.shadowColor=color;ctx.shadowBlur=glow;}
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+    ctx.restore();
+  }
+
+  function poly3D(proj,pts,fill,stroke,lineW=1.2){
+    const mapped=[];
+    for(const p of pts){const q=proj(p[0],p[1],p[2]);if(!q)return;mapped.push(q);}
+    ctx.beginPath();
+    mapped.forEach((q,i)=>i===0?ctx.moveTo(q.x,q.y):ctx.lineTo(q.x,q.y));
+    ctx.closePath();
+    if(fill){ctx.fillStyle=fill;ctx.fill();}
+    if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lineW;ctx.stroke();}
+  }
+
+  function draw3DPillar(proj,cx,cz,baseY,height,radius,color,p,eqSeed,t){
+    const curH=height*p;
+    if(curH<2)return;
+    const sides=8;
+    const topY=baseY+curH;
+
+    // Swirling 3D helix of glowing equations climbing the pillar
+    const helixCount=12;
+    const eqFade=1-prog(t,0.58,0.8)*0.35;
+    for(let k=0;k<helixCount;k++){
+      const frac=(k/helixCount);
+      const y=baseY+frac*curH;
+      const ang=frac*Math.PI*3.2+t*4.5+eqSeed;
+      const hx=cx+Math.cos(ang)*(radius+14);
+      const hz=cz+Math.sin(ang)*(radius+14);
+      const q=proj(hx,y,hz);
+      if(!q)continue;
+      ctx.save();
+      ctx.font=`700 ${Math.max(9,Math.round(13*q.s))}px "DM Sans", monospace`;
+      ctx.textAlign='center';
+      ctx.fillStyle=color;
+      ctx.globalAlpha=Math.min(1,0.92*eqFade*(0.45+0.55*Math.sin(ang+1)));
+      ctx.shadowColor=color;
+      ctx.shadowBlur=8;
+      ctx.fillText(equations[(eqSeed+k)%equations.length],q.x,q.y);
+      ctx.restore();
+    }
+
+    // 3D Fluted Octagonal Column Shaft
+    const shaftP=easeOut(prog(p,0.18,1.0));
+    if(shaftP<=0)return;
+    const ringBot=[],ringTop=[];
+    for(let s=0;s<sides;s++){
+      const a=(s/sides)*Math.PI*2+0.2;
+      const px=cx+Math.cos(a)*radius,pz=cz+Math.sin(a)*radius;
+      ringBot.push([px,baseY,pz]);
+      ringTop.push([px,topY,pz]);
+    }
+    for(let s=0;s<sides;s++){
+      const n=(s+1)%sides;
+      const shade=0.14+0.18*Math.max(0,Math.cos((s/sides)*Math.PI*2-0.7));
+      poly3D(proj,[ringBot[s],ringBot[n],ringTop[n],ringTop[s]],`rgba(199,210,254,${shade*shaftP})`,null);
+      line3D(proj,ringBot[s],ringTop[s],`rgba(224,231,255,${0.48*shaftP})`,1.1);
+    }
+
+    // Glowing Capital & Plinth Rings (3D boxes)
+    const capR=radius*1.45;
+    const capBot=[ [cx-capR,topY-8,cz-capR],[cx+capR,topY-8,cz-capR],[cx+capR,topY-8,cz+capR],[cx-capR,topY-8,cz+capR] ];
+    const capTop=[ [cx-capR,topY+6,cz-capR],[cx+capR,topY+6,cz-capR],[cx+capR,topY+6,cz+capR],[cx-capR,topY+6,cz+capR] ];
+    poly3D(proj,[capBot[0],capBot[1],capTop[1],capTop[0]],color+'55',color,1.4);
+    poly3D(proj,[capTop[0],capTop[1],capTop[2],capTop[3]],'rgba(255,255,255,0.22)',color,1.1);
+
+    const baseR=radius*1.4;
+    const bTop=[ [cx-baseR,baseY+8,cz-baseR],[cx+baseR,baseY+8,cz-baseR],[cx+baseR,baseY+8,cz+baseR],[cx-baseR,baseY+8,cz+baseR] ];
+    poly3D(proj,bTop,color+'44',color,1.1);
+  }
+
   function drawScene(sideSign,splitOffset,t){
     ctx.save();
-    // Clip to left or right parting door wing during opening phase
     if(splitOffset>0.5){
       ctx.beginPath();
       if(sideSign<0)ctx.rect(0,0,W/2-splitOffset,H);
@@ -1050,230 +1164,286 @@ function playArchitecturalIntro(force=false){
       ctx.translate(sideSign*splitOffset,0);
     }
 
-    // 1. Deep architectural night-indigo sky
-    const bg=ctx.createLinearGradient(0,0,0,H);
-    bg.addColorStop(0,'#040714');
-    bg.addColorStop(0.55,'#0e1736');
-    bg.addColorStop(1,'#17113a');
-    ctx.fillStyle=bg;
+    const proj=makeCamera(t);
+
+    // 1. Rich Colorful Cosmic Aurora Sky
+    const sky=ctx.createLinearGradient(0,0,W,H);
+    sky.addColorStop(0,'#05081a');
+    sky.addColorStop(0.35,'#11153b');
+    sky.addColorStop(0.7,'#1d1145');
+    sky.addColorStop(1,'#091632');
+    ctx.fillStyle=sky;
     ctx.fillRect(0,0,W,H);
 
-    // Ambient radial glow behind the temple
-    const glowAmt=easeOut(prog(t,0.12,0.72));
-    const aura=ctx.createRadialGradient(W/2,H*0.48,10,W/2,H*0.48,Math.min(W,H)*0.56);
-    aura.addColorStop(0,`rgba(99,102,241,${0.34*glowAmt})`);
-    aura.addColorStop(0.5,`rgba(56,189,248,${0.14*glowAmt})`);
-    aura.addColorStop(1,'rgba(0,0,0,0)');
-    ctx.fillStyle=aura;
-    ctx.fillRect(0,0,W,H);
+    // Multi-hue Aurora Ribbons
+    const auroraDefs=[
+      {cx:W*0.24,cy:H*0.26,r:W*0.42,c:'rgba(99,102,241,0.28)'},
+      {cx:W*0.76,cy:H*0.24,r:W*0.40,c:'rgba(14,165,233,0.24)'},
+      {cx:W*0.50,cy:H*0.52,r:W*0.44,c:'rgba(236,72,153,0.18)'},
+      {cx:W*0.50,cy:H*0.40,r:W*0.36,c:'rgba(251,191,36,0.14)'},
+    ];
+    for(const a of auroraDefs){
+      const g=ctx.createRadialGradient(a.cx+Math.sin(t*3)*25,a.cy+Math.cos(t*2.5)*15,10,a.cx,a.cy,a.r);
+      g.addColorStop(0,a.c);g.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    }
 
-    // Starfield
+    // Twinkling colorful starfield
     for(const s of stars){
-      const tw=0.35+0.65*Math.sin(t*8+s.p);
-      ctx.fillStyle=`rgba(199,210,254,${tw*0.6})`;
-      ctx.beginPath();
-      ctx.arc(s.x*W,s.y*H,s.r,0,Math.PI*2);
-      ctx.fill();
+      const tw=0.35+0.65*Math.sin(t*10+s.p);
+      ctx.fillStyle=s.hue;
+      ctx.globalAlpha=tw*0.7;
+      ctx.beginPath();ctx.arc(s.x*W,s.y*H,s.r,0,Math.PI*2);ctx.fill();
     }
+    ctx.globalAlpha=1;
 
-    // Geometry coordinates for the Equation Temple
-    const bW=Math.min(W*0.74,760);
-    const bLeft=(W-bW)/2;
-    const baseY=H*0.74;
-    const colH=Math.min(H*0.36,270);
-    const topY=baseY-colH;
-    const beamH=Math.max(24,colH*0.12);
-    const roofH=Math.min(H*0.17,125);
-    const apexY=topY-beamH-roofH;
-    const colCount=6;
-    const colW=Math.max(18,bW*0.036);
-
-    // 2. Perspective floor grid sweeping in
-    const gridP=easeOut(prog(t,0.0,0.28));
-    if(gridP>0){
-      ctx.strokeStyle=`rgba(99,102,241,${0.22*gridP})`;
-      ctx.lineWidth=1;
-      for(let i=-6;i<=6;i++){
-        ctx.beginPath();
-        ctx.moveTo(W/2+i*bW*0.09,baseY);
-        ctx.lineTo(W/2+i*W*0.24,H);
-        ctx.stroke();
+    // 2. True 3D Perspective Floor Grid + Radial Energy Pulse
+    const floorP=easeOut(prog(t,0.0,0.26));
+    if(floorP>0){
+      for(let gx=-700;gx<=700;gx+=100){
+        line3D(proj,[gx,0,-260],[gx,0,520],`rgba(99,102,241,${0.25*floorP})`,1);
       }
-      for(let r=1;r<=5;r++){
-        const y=baseY+(H-baseY)*Math.pow(r/5,1.5);
-        ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+      for(let gz=-220;gz<=520;gz+=75){
+        line3D(proj,[-700,0,gz],[700,0,gz],`rgba(56,189,248,${0.22*floorP})`,1);
+      }
+      // Expanding golden-cyan pulse ring on the 3D floor
+      const pulseR=((t*480)%520);
+      const pulseA=(1-pulseR/520)*0.45*floorP;
+      for(let s=0;s<32;s++){
+        const a1=(s/32)*Math.PI*2,a2=((s+1)/32)*Math.PI*2;
+        line3D(proj,[Math.cos(a1)*pulseR,1,40+Math.sin(a1)*pulseR],[Math.cos(a2)*pulseR,1,40+Math.sin(a2)*pulseR],`rgba(56,189,248,${pulseA})`,1.6);
       }
     }
 
-    // 3. Three stepped stylobate base stairs
-    const stepP=easeOut(prog(t,0.03,0.26));
+    // 3. 3D Sinusoidal Wave Ribbon arching in the background sky
+    const waveP=easeOut(prog(t,0.22,0.58));
+    if(waveP>0){
+      const segs=44;
+      for(let k=0;k<segs*waveP;k++){
+        const u1=(k/segs)*2-1,u2=((k+1)/segs)*2-1;
+        const x1=u1*620,x2=u2*620;
+        const y1=260+Math.sin(u1*5+t*5)*42,y2=260+Math.sin(u2*5+t*5)*42;
+        const y1b=260+Math.cos(u1*5+t*5)*42,y2b=260+Math.cos(u2*5+t*5)*42;
+        line3D(proj,[x1,y1,300],[x2,y2,300],'rgba(244,114,182,0.5)',1.8,6);
+        line3D(proj,[x1,y1b,320],[x2,y2b,320],'rgba(52,211,153,0.5)',1.8,6);
+      }
+    }
+
+    // 4. Three 3D Stepped Stylobate Terraces
+    const stepP=easeOut(prog(t,0.03,0.24));
+    const baseTopY=30;
     if(stepP>0){
-      for(let s=0;s<3;s++){
-        const sw=(bW+28+s*36)*stepP;
-        const sh=10;
-        const sy=baseY+s*sh;
-        const sx=(W-sw)/2;
-        const grad=ctx.createLinearGradient(sx,sy,sx+sw,sy);
-        grad.addColorStop(0,'rgba(56,189,248,0.18)');
-        grad.addColorStop(0.5,'rgba(129,140,248,0.45)');
-        grad.addColorStop(1,'rgba(56,189,248,0.18)');
-        ctx.fillStyle=grad;
-        ctx.fillRect(sx,sy,sw,sh-1);
-        ctx.strokeStyle='rgba(165,180,252,0.55)';
-        ctx.strokeRect(sx,sy,sw,sh-1);
+      for(let st=0;st<3;st++){
+        const w=(320+(2-st)*28)*stepP;
+        const dFront=-65-(2-st)*24,dBack=195+(2-st)*24;
+        const y0=st*10,y1=y0+10;
+        const col=st===2?'rgba(99,102,241,0.34)':'rgba(56,189,248,0.22)';
+        poly3D(proj,[[-w,y1,dFront],[w,y1,dFront],[w,y1,dBack],[-w,y1,dBack]],col,'rgba(165,180,252,0.55)',1.1);
+        poly3D(proj,[[-w,y0,dFront],[w,y0,dFront],[w,y1,dFront],[-w,y1,dFront]],'rgba(129,140,248,0.45)','rgba(199,210,254,0.75)',1.2);
       }
     }
 
-    // 4. Rising Equations transforming into 6 Luminous Fluted Pillars
-    for(let i=0;i<colCount;i++){
-      const delay=Math.abs(i-2.5)*0.035;
-      const p=easeOut(prog(t,0.06+delay,0.42+delay));
-      const cx=bLeft+bW*(0.08+(i/(colCount-1))*0.84);
-      const curH=colH*p;
-      if(curH<=1)continue;
-
-      // Rising glowing equation stream forming the pillar
-      const eqFade=1-prog(t,0.48,0.68)*0.45;
-      ctx.font=`600 ${Math.max(10,Math.round(colW*0.44))}px "DM Sans", monospace`;
-      ctx.textAlign='center';
-      const rows=7;
-      for(let r=0;r<rows;r++){
-        const ry=baseY-((r/rows)*curH)-((t*65)%22);
-        if(ry<baseY-curH||ry>baseY-6)continue;
-        ctx.fillStyle=`rgba(125,211,252,${0.85*eqFade})`;
-        ctx.fillText(equations[(i*3+r)%equations.length],cx,ry);
-      }
-
-      // Crystallized luminous pillar shaft
-      const shaftP=easeOut(prog(t,0.16+delay,0.50+delay));
-      if(shaftP>0){
-        const pGrad=ctx.createLinearGradient(cx-colW/2,0,cx+colW/2,0);
-        pGrad.addColorStop(0,`rgba(99,102,241,${0.12*shaftP})`);
-        pGrad.addColorStop(0.5,`rgba(199,210,254,${0.32*shaftP})`);
-        pGrad.addColorStop(1,`rgba(56,189,248,${0.15*shaftP})`);
-        ctx.fillStyle=pGrad;
-        ctx.fillRect(cx-colW/2,baseY-curH,colW,curH);
-
-        // Fluted architectural edge lines
-        ctx.strokeStyle=`rgba(165,180,252,${0.75*shaftP})`;
-        ctx.lineWidth=1.4;
-        ctx.strokeRect(cx-colW/2,baseY-curH,colW,curH);
-        ctx.strokeStyle=`rgba(255,255,255,${0.25*shaftP})`;
-        ctx.beginPath();
-        ctx.moveTo(cx-colW*0.18,baseY-curH);ctx.lineTo(cx-colW*0.18,baseY);
-        ctx.moveTo(cx+colW*0.18,baseY-curH);ctx.lineTo(cx+colW*0.18,baseY);
-        ctx.stroke();
-
-        // Capital & Base blocks
-        ctx.fillStyle=`rgba(199,210,254,${0.55*shaftP})`;
-        ctx.fillRect(cx-colW*0.72,baseY-curH-6,colW*1.44,7);
-        ctx.fillRect(cx-colW*0.72,baseY-6,colW*1.44,6);
-      }
-    }
-
-    // 5. Horizontal Entablature Beam (inscribed with glowing equations)
-    const beamP=easeOut(prog(t,0.36,0.58));
-    if(beamP>0){
-      const ew=(bW+24)*beamP;
-      const ex=(W-ew)/2;
-      const ey=topY-beamH;
-      const bGrad=ctx.createLinearGradient(ex,ey,ex+ew,ey+beamH);
-      bGrad.addColorStop(0,'rgba(37,99,235,0.28)');
-      bGrad.addColorStop(0.5,'rgba(129,140,248,0.48)');
-      bGrad.addColorStop(1,'rgba(6,182,212,0.28)');
-      ctx.fillStyle=bGrad;
-      ctx.fillRect(ex,ey,ew,beamH);
-      ctx.strokeStyle='rgba(199,210,254,0.85)';
-      ctx.lineWidth=1.5;
-      ctx.strokeRect(ex,ey,ew,beamH);
-
-      if(beamP>0.7){
-        ctx.fillStyle=`rgba(224,231,255,${(beamP-0.7)/0.3*0.85})`;
-        ctx.font='600 11px "DM Sans", monospace';
-        ctx.textAlign='center';
-        ctx.fillText('∑  ∫ f(x) dx   ·   e^(iπ) + 1 = 0   ·   ΔG = ΔH − TΔS   ·   E = mc²   ·   ∇·E = ρ/ε₀  ∑',W/2,ey+beamH*0.64);
-      }
-    }
-
-    // 6. Grand Triangular Classical Pediment + Inscribed Glowing Parabola Arch
-    const roofP=easeOut(prog(t,0.46,0.70));
-    if(roofP>0){
-      const rLeft=bLeft-22,rRight=bLeft+bW+22,rBase=topY-beamH;
-      const curApexXLeft=rLeft+(W/2-rLeft)*roofP;
-      const curApexYLeft=rBase+(apexY-rBase)*roofP;
-      const curApexXRight=rRight+(W/2-rRight)*roofP;
-      const curApexYRight=rBase+(apexY-rBase)*roofP;
-
-      if(roofP>0.85){
-        const fillA=(roofP-0.85)/0.15*0.24;
-        ctx.beginPath();
-        ctx.moveTo(rLeft,rBase);ctx.lineTo(W/2,apexY);ctx.lineTo(rRight,rBase);ctx.closePath();
-        ctx.fillStyle=`rgba(99,102,241,${fillA})`;
-        ctx.fill();
-      }
-      ctx.strokeStyle='#93c5fd';
-      ctx.lineWidth=2.4;
-      ctx.shadowColor='#60a5fa';
-      ctx.shadowBlur=16;
-      ctx.beginPath();
-      ctx.moveTo(rLeft,rBase);ctx.lineTo(curApexXLeft,curApexYLeft);
-      ctx.moveTo(rRight,rBase);ctx.lineTo(curApexXRight,curApexYRight);
-      ctx.stroke();
-
-      // Glowing parabola arch inside the pediment
-      if(roofP>0.55){
-        const archP=easeOut((roofP-0.55)/0.45);
-        ctx.strokeStyle=`rgba(251,191,36,${0.85*archP})`;
-        ctx.shadowColor='#fbbf24';
-        ctx.lineWidth=2;
-        ctx.beginPath();
-        const span=bW*0.36;
-        for(let k=0;k<=40*archP;k++){
-          const u=-1+(k/20);
-          const px=W/2+u*span;
-          const py=rBase-6-(1-u*u)*(roofH*0.56);
-          k===0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+    // 5. 3D Ribbed Geodesic Observatory Dome rising behind the pediment (drawn back-to-front)
+    const domeP=easeOut(prog(t,0.42,0.74));
+    const colH=205;
+    const beamY=baseTopY+colH;
+    const roofBaseY=beamY+28;
+    const domeCY=roofBaseY+10,domeCZ=95,domeR=175;
+    if(domeP>0){
+      const latSteps=5,lonSteps=12;
+      for(let lon=0;lon<lonSteps;lon++){
+        const phi=(lon/lonSteps)*Math.PI*2+t*0.35;
+        const ribCol=palette[lon%palette.length];
+        for(let lat=0;lat<latSteps;lat++){
+          const th1=(lat/latSteps)*(Math.PI/2)*domeP;
+          const th2=((lat+1)/latSteps)*(Math.PI/2)*domeP;
+          const p1=[Math.cos(th1)*Math.cos(phi)*domeR,domeCY+Math.sin(th1)*domeR,domeCZ+Math.cos(th1)*Math.sin(phi)*domeR];
+          const p2=[Math.cos(th2)*Math.cos(phi)*domeR,domeCY+Math.sin(th2)*domeR,domeCZ+Math.cos(th2)*Math.sin(phi)*domeR];
+          line3D(proj,p1,p2,ribCol+'bb',1.6,8);
         }
-        ctx.stroke();
       }
-      ctx.shadowBlur=0;
+      for(let lat=1;lat<latSteps;lat++){
+        const th=(lat/latSteps)*(Math.PI/2)*domeP;
+        const r=Math.cos(th)*domeR,y=domeCY+Math.sin(th)*domeR;
+        for(let lon=0;lon<lonSteps;lon++){
+          const phi1=(lon/lonSteps)*Math.PI*2+t*0.35,phi2=((lon+1)/lonSteps)*Math.PI*2+t*0.35;
+          line3D(proj,[Math.cos(phi1)*r,y,domeCZ+Math.sin(phi1)*r],[Math.cos(phi2)*r,y,domeCZ+Math.sin(phi2)*r],'rgba(165,180,252,0.48)',1.1);
+        }
+      }
+      // Luminous Apex Beacon Spire on top of the Dome
+      if(domeP>0.7){
+        const sp=(domeP-0.7)/0.3;
+        line3D(proj,[0,domeCY+domeR,domeCZ],[0,domeCY+domeR+56*sp,domeCZ],'#fde047',2.6,18);
+        const topDot=proj(0,domeCY+domeR+56*sp,domeCZ);
+        if(topDot){
+          ctx.fillStyle='#ffffff';ctx.shadowColor='#fde047';ctx.shadowBlur=22;
+          ctx.beginPath();ctx.arc(topDot.x,topDot.y,4.5*sp,0,Math.PI*2);ctx.fill();
+          ctx.shadowBlur=0;
+        }
+      }
     }
 
-    // 7. Rising luminous sparks along pillars
+    // 6. Back Row of 6 True 3D Equation Pillars (Z = 155)
+    const xs=[-250,-150,-50,50,150,250];
+    for(let i=0;i<6;i++){
+      const delay=Math.abs(i-2.5)*0.03+0.04;
+      const p=easeOut(prog(t,0.06+delay,0.42+delay));
+      draw3DPillar(proj,xs[i],155,baseTopY,colH,13,palette[(i+3)%palette.length],p,i+6,t);
+    }
+
+    // 7. Volumetric Golden-Indigo Light Rays pouring through the central portal
+    const rayP=easeOut(prog(t,0.52,0.78));
+    if(rayP>0){
+      const cProj=proj(0,baseTopY+colH*0.52,55);
+      if(cProj){
+        const rg=ctx.createRadialGradient(cProj.x,cProj.y,10,cProj.x,cProj.y,Math.min(W,H)*0.34);
+        rg.addColorStop(0,`rgba(253,224,71,${0.34*rayP})`);
+        rg.addColorStop(0.45,`rgba(99,102,241,${0.24*rayP})`);
+        rg.addColorStop(1,'rgba(0,0,0,0)');
+        ctx.fillStyle=rg;
+        ctx.beginPath();ctx.arc(cProj.x,cProj.y,Math.min(W,H)*0.34,0,Math.PI*2);ctx.fill();
+      }
+    }
+
+    // 8. Front Row of 6 True 3D Equation Pillars (Z = -20)
+    for(let i=0;i<6;i++){
+      const delay=Math.abs(i-2.5)*0.03;
+      const p=easeOut(prog(t,0.05+delay,0.40+delay));
+      draw3DPillar(proj,xs[i],-20,baseTopY,colH,16,palette[i%palette.length],p,i,t);
+    }
+
+    // 9. 3D Box Entablature Beam (Front + Side + Depth Roof Slab)
+    const beamP=easeOut(prog(t,0.34,0.56));
+    if(beamP>0){
+      const bw=295*beamP,zF=-45,zB=180;
+      poly3D(proj,[[-bw,beamY,zF],[bw,beamY,zF],[bw,roofBaseY,zF],[-bw,roofBaseY,zF]],'rgba(30,58,138,0.58)','#93c5fd',1.6);
+      poly3D(proj,[[-bw,roofBaseY,zF],[bw,roofBaseY,zF],[bw,roofBaseY,zB],[-bw,roofBaseY,zB]],'rgba(79,70,229,0.34)','#a5b4fc',1.2);
+      poly3D(proj,[[-bw,beamY,zF],[-bw,beamY,zB],[-bw,roofBaseY,zB],[-bw,roofBaseY,zF]],'rgba(56,189,248,0.28)','#7dd3fc',1.1);
+      poly3D(proj,[[bw,beamY,zF],[bw,beamY,zB],[bw,roofBaseY,zB],[bw,roofBaseY,zF]],'rgba(244,114,182,0.28)','#f472b6',1.1);
+      if(beamP>0.75){
+        const mid=proj(0,beamY+14,zF-2);
+        if(mid){
+          ctx.fillStyle=`rgba(224,242,254,${(beamP-0.75)/0.25*0.95})`;
+          ctx.font=`700 ${Math.max(9,Math.round(11*mid.s))}px "DM Sans", monospace`;
+          ctx.textAlign='center';
+          ctx.fillText('∑   ∫ f(x) dx   ·   e^(iπ)+1=0   ·   ΔG=ΔH−TΔS   ·   E=mc²   ·   λ=h/p   ∑',mid.x,mid.y+4);
+        }
+      }
+    }
+
+    // 10. 3D Classical Pediment + Rafters + Golden Parabola + Spinning Geometric Compass
+    const roofP=easeOut(prog(t,0.44,0.68));
+    if(roofP>0){
+      const rw=315,zF=-50,zB=182,apexY=roofBaseY+112;
+      const curY=roofBaseY+(apexY-roofBaseY)*roofP;
+      const lx=-rw+(0-(-rw))*roofP,rx=rw+(0-rw)*roofP;
+
+      if(roofP>0.82){
+        const a=(roofP-0.82)/0.18;
+        poly3D(proj,[[-rw,roofBaseY,zF],[0,apexY,zF],[rw,roofBaseY,zF]],`rgba(49,46,129,${0.48*a})`,null);
+        poly3D(proj,[[-rw,roofBaseY,zF],[0,apexY,zF],[0,apexY,zB],[-rw,roofBaseY,zB]],`rgba(37,99,235,${0.25*a})`,'rgba(125,211,252,0.45)',1.1);
+        poly3D(proj,[[rw,roofBaseY,zF],[0,apexY,zF],[0,apexY,zB],[rw,roofBaseY,zB]],`rgba(168,85,247,${0.25*a})`,'rgba(244,114,182,0.45)',1.1);
+      }
+      // Front & Back glowing gable edges + ridge beam
+      line3D(proj,[-rw,roofBaseY,zF],[lx,curY,zF],'#38bdf8',2.8,14);
+      line3D(proj,[rw,roofBaseY,zF],[rx,curY,zF],'#f472b6',2.8,14);
+      if(roofP>0.88)line3D(proj,[0,apexY,zF],[0,apexY,zB],'#fde047',2.2,12);
+
+      // Golden 3D Parabola Arch + Spinning Rose Window inside Pediment
+      if(roofP>0.55){
+        const ap=easeOut((roofP-0.55)/0.45);
+        for(let k=0;k<28*ap;k++){
+          const u1=-1+(k/14),u2=-1+((k+1)/14);
+          line3D(proj,[u1*160,roofBaseY+6+(1-u1*u1)*62,zF-2],[u2*160,roofBaseY+6+(1-u2*u2)*62,zF-2],'#fbbf24',2.2,10);
+        }
+        const centerY=roofBaseY+44,rRose=24*ap;
+        for(let s=0;s<8;s++){
+          const ang=s*(Math.PI/4)+t*2.4;
+          line3D(proj,[Math.cos(ang)*rRose,centerY+Math.sin(ang)*rRose,zF-3],[-Math.cos(ang)*rRose,centerY-Math.sin(ang)*rRose,zF-3],'rgba(52,211,153,0.85)',1.4,8);
+        }
+      }
+    }
+
+    // 11. Floating 3D Geometric Sculpture (Left) & 3D Quantum Atom (Right)
+    const floatP=easeOut(prog(t,0.28,0.62));
+    if(floatP>0){
+      // Left: Rotating 3D Wireframe Gem (Geometry)
+      const gx=-385,gy=165+Math.sin(t*4)*14,gz=20,gr=48*floatP;
+      const ca=Math.cos(t*2.8),sa=Math.sin(t*2.8);
+      const rotV=gemV.map(([vx,vy,vz])=>[gx+(vx*ca+vz*sa)*gr,gy+vy*gr,gz+(-vx*sa+vz*ca)*gr]);
+      for(const [i,j] of gemE)line3D(proj,rotV[i],rotV[j],'rgba(244,114,182,0.85)',1.8,10);
+
+      // Right: Rotating 3D Atomic Orbitals (Physics & Chemistry)
+      const ax=385,ay=165+Math.cos(t*4)*14,az=20,ar=52*floatP;
+      const tilts=[0.4,1.45,2.5];
+      tilts.forEach((tilt,idx)=>{
+        const orbCol=palette[(idx+1)%palette.length];
+        for(let s=0;s<24;s++){
+          const a1=(s/24)*Math.PI*2,a2=((s+1)/24)*Math.PI*2;
+          const pt=a=>[
+            ax+Math.cos(a)*ar*Math.cos(tilt),
+            ay+Math.sin(a)*ar*0.55+Math.cos(a)*ar*0.4*Math.sin(tilt),
+            az+Math.sin(a)*ar*0.85
+          ];
+          line3D(proj,pt(a1),pt(a2),orbCol+'aa',1.5,6);
+        }
+        const ea=t*5.5+idx*2.1;
+        const ep=proj(ax+Math.cos(ea)*ar*Math.cos(tilt),ay+Math.sin(ea)*ar*0.55+Math.cos(ea)*ar*0.4*Math.sin(tilt),az+Math.sin(ea)*ar*0.85);
+        if(ep){ctx.fillStyle='#ffffff';ctx.shadowColor=orbCol;ctx.shadowBlur=14;ctx.beginPath();ctx.arc(ep.x,ep.y,4,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;}
+      });
+    }
+
+    // 12. Colorful Rising 3D Sparks
     for(const sp of sparks){
-      const cx=bLeft+bW*(0.08+(sp.col/(colCount-1))*0.84)+sp.dx;
-      const sy=baseY-((sp.y+t*sp.speed)%1)*(colH+roofH);
-      const a=Math.sin(((sp.y+t*sp.speed)%1)*Math.PI)*0.8*glowAmt;
-      ctx.fillStyle=`rgba(253,224,71,${a})`;
-      ctx.beginPath();ctx.arc(cx,sy,sp.r,0,Math.PI*2);ctx.fill();
+      const curY=((sp.y+t*sp.speed)%1)*360;
+      const q=proj(sp.x,curY,sp.z);
+      if(!q)continue;
+      const a=Math.sin((curY/360)*Math.PI)*0.85;
+      ctx.fillStyle=sp.color;
+      ctx.globalAlpha=a;
+      ctx.beginPath();ctx.arc(q.x,q.y,sp.r*q.s,0,Math.PI*2);ctx.fill();
     }
+    ctx.globalAlpha=1;
 
-    // 8. ScholarGrid Facade Title Reveal inside the Temple
+    // 13. ScholarGrid Illuminated Title Inside the Central 3D Archway
     const titleP=easeOut(prog(t,0.56,0.74));
     if(titleP>0){
-      const ty=topY+colH*0.48+(1-titleP)*16;
-      ctx.save();
-      ctx.globalAlpha=titleP;
-      ctx.textAlign='center';
-      ctx.shadowColor='rgba(99,102,241,0.85)';
-      ctx.shadowBlur=28;
-      ctx.fillStyle='#ffffff';
-      ctx.font=`800 ${Math.min(58,Math.max(32,W*0.052))}px Manrope, sans-serif`;
-      ctx.fillText('ScholarGrid',W/2,ty);
-      ctx.shadowBlur=0;
-      ctx.fillStyle='#bae6fd';
-      ctx.font='700 12px "DM Sans", sans-serif';
-      ctx.fillText('I B   D I P L O M A   S T U D Y   H U B',W/2,ty+28);
-      ctx.restore();
+      const tp=proj(0,baseTopY+colH*0.52,-30);
+      if(tp){
+        ctx.save();
+        ctx.globalAlpha=titleP;
+        ctx.textAlign='center';
+        const fSize=Math.min(64,Math.max(34,W*0.056));
+        const tg=ctx.createLinearGradient(tp.x-180,tp.y-30,tp.x+180,tp.y+20);
+        tg.addColorStop(0,'#ffffff');
+        tg.addColorStop(0.35,'#bae6fd');
+        tg.addColorStop(0.68,'#fde68a');
+        tg.addColorStop(1,'#f9a8d4');
+        ctx.shadowColor='rgba(99,102,241,0.95)';
+        ctx.shadowBlur=32;
+        ctx.fillStyle=tg;
+        ctx.font=`800 ${fSize}px Manrope, sans-serif`;
+        ctx.fillText('ScholarGrid',tp.x,tp.y+(1-titleP)*18);
+        ctx.shadowBlur=0;
+        ctx.fillStyle='#e0e7ff';
+        ctx.font='700 12.5px "DM Sans", sans-serif';
+        ctx.fillText('I B   D I P L O M A   S T U D Y   H U B',tp.x,tp.y+30+(1-titleP)*18);
+        ctx.restore();
+      }
     }
 
-    // Glowing gold/cyan door seam edge while parting open
+    // Prismatic Glowing Portal Seam when the 3D Building Parts Open
     if(splitOffset>0.5){
       const edgeX=sideSign<0?W/2-splitOffset:W/2+splitOffset;
-      ctx.strokeStyle='rgba(125,211,252,0.85)';
-      ctx.lineWidth=3;
+      const sg=ctx.createLinearGradient(0,0,0,H);
+      sg.addColorStop(0,'#a78bfa');
+      sg.addColorStop(0.35,'#38bdf8');
+      sg.addColorStop(0.68,'#fbbf24');
+      sg.addColorStop(1,'#f472b6');
+      ctx.strokeStyle=sg;
+      ctx.lineWidth=4;
       ctx.shadowColor='#38bdf8';
-      ctx.shadowBlur=22;
+      ctx.shadowBlur=26;
       ctx.beginPath();ctx.moveTo(edgeX,0);ctx.lineTo(edgeX,H);ctx.stroke();
       ctx.shadowBlur=0;
     }
@@ -1286,12 +1456,13 @@ function playArchitecturalIntro(force=false){
     const t=Math.min(1,(now-startTime)/DURATION);
     ctx.clearRect(0,0,W,H);
 
-    // Phase 4 (0.78 -> 1.0): Temple parts open down the center like grand doors!
+    // Phase 4 (0.78 -> 1.0): 3D Camera flies through & Portal Doors part open smoothly!
     const openP=easeInOut(prog(t,0.78,1.0));
+    if(openP>0.25)document.body.classList.remove('sg-intro-active');
     if(openP<=0){
       drawScene(0,0,t);
     }else{
-      const splitOffset=(W/2+12)*openP;
+      const splitOffset=(W/2+16)*openP;
       drawScene(-1,splitOffset,t);
       drawScene(1,splitOffset,t);
     }
