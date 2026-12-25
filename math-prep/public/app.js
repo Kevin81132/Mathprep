@@ -1,7 +1,10 @@
 import {workedSolutionPages} from './worked-solutions-index.mjs';
 import {paperQuestions,paperQuestionId,paperQuestionUrl} from './paper-questions.mjs';
 import {pastPapers} from './archive-data.mjs';
-import {courses,topicsFor,questions,practiceQuestions,questionTypeKey} from './bank.mjs';
+import {courses as baseCourses,topicsFor,questions,practiceQuestions,questionTypeKey} from './bank.mjs';
+import {rvCourses,ensureRvCourseLoaded,isRvCourseLoaded} from './rv-courses.mjs';
+
+const courses = [...rvCourses, ...baseCourses];
 
 import {sources} from './curriculum.mjs';
 
@@ -37,30 +40,38 @@ function workedSolution(question){
 const navItems=[['dashboard','Dashboard','home'],['practice','Topic practice','book'],['papers','Past papers','book'],['daily','Daily Practice','spark'],['checker','Answer checker','spark'],['progress','My progress','chart']];
 const main=document.querySelector('#main');
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
-let activeCourse=courses.find(c=>c.id===read('mathprep-course','aahl'))??courses[0];
+let activeCourse=courses.find(c=>c.id===read('mathprep-course','rv_math_aa_hl'))??courses[0];
 const completed=new Set(read('mathprep-completed',[]));
 const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{/* Keep the current session usable. */}};
-const topics=()=>topicsFor(activeCourse.id);
+const topics=()=>activeCourse.rv?activeCourse.topics:topicsFor(activeCourse.id);
 const visibleTopics=()=>topics().filter(t=>activeCourse.id!=='aahl'||t.bankTopic);
 const unitLabel=()=>activeCourse.id==='aahl'?'Chapter':'Topic';
-const courseContext=()=>activeCourse.id==='aahl'
+const courseContext=()=>activeCourse.rv
+ ? `Full Revision Village Gold Questionbank for ${activeCourse.name} — Questions, Mark Schemes & AI Checking.`
+ : activeCourse.id==='aahl'
  ? 'Explore six AA HL topics with original practice and worked markschemes.'
  : `Explore the five IB syllabus topics for ${activeCourse.name}.`;
 const forTopic=(number,course=activeCourse)=>practiceQuestions.filter(q=>q.course===course.id&&q.topic===number);
 const theme=item=>`--accent:${item.accent};--tint:${item.tint}`;
+const rvCourseBar=()=>activeCourse.rv?`<div class="rv-course-bar"><div><strong>${activeCourse.name} — Full Questionbank</strong><div class="muted">${activeCourse.subtitle} · Questions + Worked Mark Schemes</div></div><a class="rv-pdf-btn" href="${activeCourse.pdf}" target="_blank" rel="noopener">Download Full PDF ↗</a></div>`:'';
 
 function coursePicker(){
  return `<div class="courses">${courses.map(c=>`<button class="course ${c===activeCourse?'active':''}" style="${theme(c)}" data-course="${c.id}" aria-pressed="${c===activeCourse}"><span class="course-icon">${icon(c.icon)}</span><span><strong>${c.name}</strong><small>${c.subtitle}</small></span>${c===activeCourse?`<span class="tick">${icon('tick')}</span>`:''}</button>`).join('')}</div>`;
 }
 function topicCards(){
- const cards=items=>`<div class="topic-grid">${items.map(t=>`<a href="#practice/${t.number}" class="topic-card" style="${theme(t)}"><div class="topic-top"><span class="topic-icon">${icon(t.icon)}</span><span class="unit">${t.bankTopic?'TOPIC '+t.bankTopic:unitLabel().toUpperCase()+' '+t.number}</span></div><h3>${t.name}</h3><p>${t.description}</p><div class="topic-bottom"><span>${forTopic(t.number).filter(q=>t.bankTopic||!q.challenge).length} questions${` · ${forTopic(t.number).filter(q=>difficultyOf(q)==='Ultra').length} Ultra`}</span><strong>Practice ${icon('arrow')}</strong></div></a>`).join('')}</div>`;
+ const cards=items=>`<div class="topic-grid">${items.map(t=>{
+   const qCount=activeCourse.rv?t.count:forTopic(t.number).filter(q=>t.bankTopic||!q.challenge).length;
+   const ultraCount=activeCourse.rv?0:forTopic(t.number).filter(q=>difficultyOf(q)==='Ultra').length;
+   return `<a href="#practice/${t.number}" class="topic-card" style="${theme(t)}"><div class="topic-top"><span class="topic-icon">${icon(t.icon)}</span><span class="unit">${t.bankTopic?'TOPIC '+t.bankTopic:unitLabel().toUpperCase()+' '+t.number}</span></div><h3>${t.name}</h3><p>${t.description}</p><div class="topic-bottom"><span>${qCount} ${activeCourse.id==='rv_english_sl'?'case studies':'questions'}${ultraCount?` · ${ultraCount} Ultra`:''}</span><strong>Practice ${icon('arrow')}</strong></div></a>`;
+ }).join('')}</div>`;
  return cards(visibleTopics());
 }
 function dashboard(){
- return `<section class="hero"><canvas id="graph" aria-hidden="true"></canvas><div class="hero-content"><span class="eyebrow">${icon('graduation')} IB Diploma Mathematics</span><h1>Master your<br><span>IB Math exams.</span></h1><p>Build confidence with targeted practice, worked solutions, and feedback on your handwritten answers.</p><a class="primary" href="#practice-set">Start practicing ${icon('arrow')}</a></div></section>
- <section class="section"><div class="section-head"><div><h2>Choose your course</h2><p>Select the IB Mathematics course you’re preparing for.</p></div></div>${coursePicker()}</section>
+ return `<section class="hero"><canvas id="graph" aria-hidden="true"></canvas><div class="hero-content"><span class="eyebrow">${icon('graduation')} IB Diploma · Gold Questionbank</span><h1>Master your<br><span>IB Diploma exams.</span></h1><p>Practice all 6 Gold Questionbanks with Revision Village mark schemes, downloadable PDFs, and AI answer checking.</p><a class="primary" href="#practice">Browse Questionbanks ${icon('arrow')}</a></div></section>
+ <section class="section"><div class="section-head"><div><h2>Choose your course</h2><p>All 6 paid Gold Questionbanks + MathPrep practice tracks.</p></div></div>${coursePicker()}</section>
+ ${rvCourseBar()}
  <section class="section"><div class="section-head"><div><h2>Explore by topic</h2><p>${courseContext()}</p></div></div>${topicCards()}</section>
- <section class="checker-banner"><span class="course-icon" style="--accent:#6545ec">${icon('spark')}</span><div><h3>Get feedback on your working</h3><p>Upload a photo of your solution to review your method and accuracy.</p></div><a class="secondary" href="#checker">Answer checker ${icon('arrow')}</a></section>`;
+ <section class="checker-banner"><span class="course-icon" style="--accent:#2563eb">${icon('spark')}</span><div><h3>AI Answer Checker</h3><p>Type your working or upload a photo of your handwritten solution to get instant mark-scheme feedback.</p></div><a class="secondary" href="#checker">Answer checker ${icon('arrow')}</a></section>`;
 }
 function title(heading,description){return `<div class="page-title"><h1>${heading}</h1><p>${description}</p></div>`;}
 function curriculumSources(){
@@ -84,10 +95,10 @@ function questionCard(question, label, title, section) {
  const difficulty = difficultyOf(question);
  return `<article class="panel study-card">
   <header class="study-card-heading"><div><p class="study-section">${escapeText(section)}</p><h2 class="question-title">${escapeText(label)}${title ? ` <span>· ${escapeText(title)}</span>` : ''}</h2></div>
-  <div class="study-metadata"><span class="difficulty-pill ${difficulty.toLowerCase()}">${difficulty}</span><span class="tag">${question.marks} marks</span></div></header>
+  <div class="study-metadata">${question.calculator?`<span class="tag">${escapeText(question.calculator)}</span>`:''}<span class="difficulty-pill ${difficulty.toLowerCase()}">${difficulty}</span><span class="tag">${question.marks} marks</span></div></header>
   <div class="study-card-grid"><div class="study-problem">${questionBody(question)}
    ${question.id==='aa-hl-1.08-q03'?'<p class="muted">The prime assertion in part (c) is an open conjecture and carries no marks.</p>':''}</div>
-   <div class="study-actions"><button type="button" class="secondary" data-solution aria-expanded="false" aria-controls="solution-${question.id}">Show markscheme</button>
+   <div class="study-actions">${question.course?.startsWith('rv_')?`<button type="button" class="primary" data-rv-modal="${question.id}">Mark Scheme (Split)</button>`:''}<button type="button" class="secondary" data-solution aria-expanded="false" aria-controls="solution-${question.id}">Show markscheme</button>
     <a class="secondary" href="#checker/${question.id}">Check my answer ${icon('arrow')}</a>
     <button type="button" class="secondary" data-complete="${question.id}" aria-pressed="${completed.has(question.id)}">${completed.has(question.id)?'✓ Completed':'Mark complete'}</button>
    </div></div>
@@ -97,8 +108,12 @@ function questionCard(question, label, title, section) {
 
 function practice(unit,id) {
  const topic=topics().find(item=>item.number===unit);
- if(!topic)return title('Topic practice',courseContext())+coursePicker()+`<section class="section">${topicCards()}</section>${curriculumSources()}`;
+ if(!topic)return title('Topic practice',courseContext())+coursePicker()+rvCourseBar()+`<section class="section">${topicCards()}</section>${activeCourse.rv?'':curriculumSources()}`;
  const back='<a class="text-link back" href="#practice">← All topics</a>';
+ if(activeCourse.rv&&!isRvCourseLoaded(activeCourse.id)){
+   ensureRvCourseLoaded(activeCourse.id,questions,practiceQuestions).then(()=>render());
+   return back+title(topic.name,activeCourse.name)+rvCourseBar()+`<div class="panel rv-loading">Loading ${escapeText(activeCourse.name)} Questionbank…</div>`;
+ }
  if(id==='past'&&!topic.bankTopic)return back+title(topic.name,activeCourse.name)+coursePicker()+paperLibrary(unit,true);
  const available=forTopic(unit);
  const linked=questions.find(item=>item.id===id&&item.course===activeCourse.id&&item.topic===unit);
@@ -131,22 +146,26 @@ function practice(unit,id) {
  const pages=Math.max(1,Math.ceil(matches.length/questionPageSize));
  filters.page=Math.min(filters.page,pages-1);
  const first=filters.page*questionPageSize;
- const sectionOptions=topic.sections.map((section,i)=>`<option value="${i+1}" ${filters.section===String(i+1)?'selected':''} ${section.unavailable?'disabled':''}>${escapeText(section.code??`${unit}.${i+1}`)} · ${escapeText(section.name)}${section.unavailable?' (HL only)':''}</option>`).join('');
+ const tSections=topic.sections??[];
+ const sectionOptions=tSections.map((section,i)=>`<option value="${i+1}" ${filters.section===String(i+1)?'selected':''} ${section.unavailable?'disabled':''}>${escapeText(section.code??`${unit}.${i+1}`)} · ${escapeText(section.name)}${section.unavailable?' (HL only)':''}</option>`).join('');
  const filterBar=`<form class="study-filters" id="study-filters" aria-label="Filter practice questions">
-  <label>Subsection<select name="section"><option value="all">All subsections</option>${sectionOptions}
-  ${hasUltraSection?`<option value="0" ${filters.section==='0'?'selected':''}>Ultra Challenge</option>`:''}</select></label>
+  ${tSections.length?`<label>Subsection<select name="section"><option value="all">All subsections</option>${sectionOptions}
+  ${hasUltraSection?`<option value="0" ${filters.section==='0'?'selected':''}>Ultra Challenge</option>`:''}</select></label>`:''}
   ${topic.bankTopic?`<label>Question type<select name="type"><option value="all">All questions</option><option value="original" ${filters.type==='original'?'selected':''}>Original practice</option><option value="pdf" ${filters.type==='pdf'?'selected':''}>Challenge bank</option></select></label>`:''}
-  <fieldset><legend>Difficulty</legend><div class="study-segments">${['Easy','Medium','Hard','Ultra'].map(level=>`<label><input type="checkbox" name="level" value="${level}" ${filters.levels.has(level)?'checked':''}>${level}</label>`).join('')}</div></fieldset>
+  <fieldset><legend>Difficulty</legend><div class="study-segments">${(activeCourse.rv?['Easy','Medium','Hard']:['Easy','Medium','Hard','Ultra']).map(level=>`<label><input type="checkbox" name="level" value="${level}" ${filters.levels.has(level)?'checked':''}>${level}</label>`).join('')}</div></fieldset>
   <fieldset><legend>Progress</legend><div class="study-segments">${[['all','All'],['complete','Complete'],['incomplete','Incomplete']].map(([value,label])=>`<label><input type="radio" name="view" value="${value}" ${filters.view===value?'checked':''}>${label}</label>`).join('')}</div></fieldset>
  </form>`;
  const cards=matches.slice(first,first+questionPageSize).map((question,index)=>{
+   if(question.course?.startsWith('rv_')){
+     return questionCard(question,`Question ${question.number ?? (first+index+1)}`,'',question.topicName??topic.name);
+   }
    const pdf=question.id.startsWith('aa-hl-');
-   const section=topic.sections[question.subtopic-1];
+   const section=tSections[question.subtopic-1];
    const name=section?`${section.code??`${unit}.${question.subtopic}`} · ${section.name}`:'Ultra Challenge';
    return questionCard(question,`Question ${first+index+1}`,pdf||question.id.startsWith('aasl-shared-aa-hl-mp-')?'':question.title,name);
  }).join('');
  const pagination=pages>1?`<nav class="study-pages" aria-label="Question pages"><button class="secondary" type="button" data-practice-page="-1" ${filters.page===0?'disabled':''}>Previous</button><span>Page ${filters.page+1} of ${pages}</span><button class="secondary" type="button" data-practice-page="1" ${filters.page===pages-1?'disabled':''}>Next</button></nav>`:'';
- return back+title(topic.name,`${activeCourse.name} · ${available.length} questions`)+coursePicker()+filterBar+
+ return back+title(topic.name,`${activeCourse.name} · ${available.length} questions`)+coursePicker()+rvCourseBar()+filterBar+
  `<p class="study-count muted" id="study-count" tabindex="-1">${matches.length?`Showing ${first+1}–${Math.min(first+questionPageSize,matches.length)} of ${matches.length} questions`:'No questions match these filters.'}</p>`+
  `<div class="study-cards">${cards}</div>`+pagination;
 }
@@ -174,6 +193,15 @@ function setupPractice(unit) {
    button.setAttribute('aria-expanded',String(!solution.hidden));
    button.textContent=solution.hidden?'Show markscheme':'Hide markscheme';
  });
+ main.querySelectorAll('[data-rv-modal]').forEach(button=>button.onclick=()=>{
+   const q=questions.find(item=>item.id===button.dataset.rvModal);
+   if(!q)return;
+   get('rv-ms-title').textContent=`${q.courseName||activeCourse.name} · Question ${q.number??''}`;
+   get('rv-ms-subtitle').textContent=`${q.topicName||''} · ${q.difficulty||'Medium'} · ${q.marks} marks`;
+   get('rv-ms-question').innerHTML=questionBody(q);
+   get('rv-ms-answer').innerHTML=workedSolution(q);
+   get('rv-ms-modal').showModal();
+ });
  main.querySelectorAll('[data-complete]').forEach(button=>button.onclick=()=>{
    const id=button.dataset.complete;
    completed.has(id)?completed.delete(id):completed.add(id);
@@ -199,25 +227,28 @@ function paperTitle(p){
 function papers(unit){
  return title('Past papers','Browse English-language papers by course, session and topic.')+coursePicker()+paperLibrary(unit,false);
 }
+const paperCourseId=()=>activeCourse.rv?'aahl':activeCourse.id;
 function paperLibrary(unit,locked){
-
- const list=pastPapers.filter(p=>p.course===activeCourse.id);
+ const pCourse=paperCourseId();
+ const pTopics=topicsFor(pCourse);
+ const list=pastPapers.filter(p=>p.course===pCourse);
  const sessions=[...new Set(list.map(p=>p.session))].sort((a,b)=>Date.parse(b)-Date.parse(a));
  return `<section class="panel paper-library">
- <div class="paper-filters"><label for="paper-topic" ${locked?'hidden':''}>Topic<select id="paper-topic" ${locked?'disabled':''}><option value="">All topics</option>${topics().filter(t=>!t.bankTopic).map(t=>`<option value="${t.number}" ${t.number===Number(unit)?'selected':''}>${t.number}. ${t.name}</option>`).join('')}<option value="unclassified" ${unit==='unclassified'?'selected':''}>Unclassified questions</option></select></label>
+ <div class="paper-filters"><label for="paper-topic" ${locked?'hidden':''}>Topic<select id="paper-topic" ${locked?'disabled':''}><option value="">All topics</option>${pTopics.filter(t=>!t.bankTopic).map(t=>`<option value="${t.number}" ${t.number===Number(unit)?'selected':''}>${t.number}. ${t.name}</option>`).join('')}<option value="unclassified" ${unit==='unclassified'?'selected':''}>Unclassified questions</option></select></label>
  <label for="paper-session">Session<select id="paper-session"><option value="">All sessions</option>${sessions.map(s=>`<option ${s===archiveFilter.session?'selected':''}>${escapeText(s)}</option>`).join('')}</select></label>
  <label for="paper-number">Paper<select id="paper-number"><option value="">All papers</option>${[1,2,3].map(n=>`<option value="${n}" ${String(n)===archiveFilter.paper?'selected':''}>Paper ${n}</option>`).join('')}</select></label></div>
  <p class="muted paper-note">Choose a question to see its original layout or a checked text rewrite. Files without a question index appear under All topics.</p>
  <div id="paper-results"></div>
- <a class="text-link muted" href="${archiveSources[activeCourse.id.slice(0,2)]}" target="_blank" rel="noopener">Browse the source archive ↗</a></section>`;
+ <a class="text-link muted" href="${archiveSources[pCourse.slice(0,2)]}" target="_blank" rel="noopener">Browse the source archive ↗</a></section>`;
 }
 function setupPapers(){
  const topic=get('paper-topic'),session=get('paper-session'),number=get('paper-number'),result=get('paper-results');
+ const pCourse=paperCourseId();
  function update(){
    archiveFilter.session=session.value;archiveFilter.paper=number.value;
    const unit=topic.value;
-   const chapterNames=topics().map(t=>t.name);
-   const list=pastPapers.filter(p=>p.course===activeCourse.id&&(!session.value||p.session===session.value)&&(!number.value||p.paper===Number(number.value)))
+   const chapterNames=topicsFor(pCourse).map(t=>t.name);
+   const list=pastPapers.filter(p=>p.course===pCourse&&(!session.value||p.session===session.value)&&(!number.value||p.paper===Number(number.value)))
      .map(p=>({...p,visible:unit?p.questions.filter(q=>unit==='unclassified'?!q.t.length:q.t.includes(Number(unit))):p.questions}))
      .filter(p=>!unit||p.visible.length)
      .sort((a,b)=>Date.parse(b.session)-Date.parse(a.session)||a.paper-b.paper||a.zone.localeCompare(b.zone));
@@ -659,10 +690,14 @@ function progress(){
  }).join('')}</section>`;
 }
 function checker(id){
+ if(activeCourse.rv&&!isRvCourseLoaded(activeCourse.id)){
+   ensureRvCourseLoaded(activeCourse.id,questions,practiceQuestions).then(()=>render());
+   return title('Answer checker','Review your working against the question’s marking criteria.')+coursePicker()+`<div class="panel rv-loading">Loading ${escapeText(activeCourse.name)} questions…</div>`;
+ }
  const q=questions.find(item=>item.id===id);
- return title('Answer checker','Review your working against the question’s marking criteria.')+
+ return title('Answer checker','Review your working against the question’s marking criteria.')+coursePicker()+
  `<div class="checker-layout"><form class="panel" id="grade"><h2>Submit your solution</h2>
- <label for="question">Practice question</label><select id="question">${topics().filter(topic=>visibleTopics().includes(topic)||topic.number===q?.topic).map(topic=>`<optgroup label="${topic.name}">${[...forTopic(topic.number),...(q?.topic===topic.number&&!practiceQuestions.includes(q)?[q]:[])].map(item=>`<option value="${item.id}" ${q===item?'selected':''}>${item.challenge?'Ultra':item.bankCode??`${topic.number}.${item.subtopic}`} · ${item.title}</option>`).join('')}</optgroup>`).join('')}</select>
+ <label for="question">Practice question</label><select id="question">${topics().filter(topic=>visibleTopics().includes(topic)||topic.number===q?.topic).map(topic=>`<optgroup label="${escapeText(topic.name)}">${[...forTopic(topic.number),...(q?.topic===topic.number&&!practiceQuestions.includes(q)?[q]:[])].map(item=>`<option value="${item.id}" ${q===item?'selected':''}>${item.course?.startsWith('rv_')?`Q${item.number}`:(item.challenge?'Ultra':item.bankCode??`${topic.number}.${item.subtopic}`)} · ${escapeText(item.title)}</option>`).join('')}</optgroup>`).join('')}</select>
  <div id="checker-prompt"></div>
  <label for="photo">Photo of your working</label><div class="upload"><input type="file" id="photo" accept="image/png,image/jpeg,image/webp"><p class="muted">JPG, PNG or WebP · up to 5 MB</p><img id="photo-preview" alt="Preview of your submitted working" hidden></div>
  <label for="working">Typed working (optional if you upload a photo)</label><textarea id="working" maxlength="8000" placeholder="Enter your steps, one per line"></textarea>
@@ -749,8 +784,14 @@ function render(){
  let [view='dashboard',part,id]=(location.hash.slice(1)||'dashboard').split('/');
  if(view!=='practice-set'&&!navItems.some(item=>item[0]===view))view='dashboard';
  if(view==='checker'&&part){
-   const q=questions.find(item=>item.id===part);
-   if(q){activeCourse=courses.find(c=>c.id===q.course);save('mathprep-course',activeCourse.id);}
+   if(part.startsWith('rv_')){
+     const cId=part.split('-t')[0];
+     const foundCourse=courses.find(c=>c.id===cId);
+     if(foundCourse){activeCourse=foundCourse;save('mathprep-course',activeCourse.id);}
+   }else{
+     const q=questions.find(item=>item.id===part);
+     if(q){activeCourse=courses.find(c=>c.id===q.course);save('mathprep-course',activeCourse.id);}
+   }
  }
  if(view==='practice'&&id){
    const q=questions.find(item=>item.id===id&&item.course===activeCourse.id);

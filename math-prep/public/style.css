@@ -106,3 +106,29 @@
  border: 1px solid var(--line);
  border-radius: 6px;
 }
+
+/* Revision Village Gold & Split-Pane Extensions (Dark Mode Compatible) */
+.rv-logo { background: linear-gradient(135deg, #1858fb 0%, #1261ff 100%); color: #fff; font-family: Manrope, sans-serif; font-size: 18px; letter-spacing: -.03em; }
+.rv-gold-pill { display: inline-block; background: linear-gradient(135deg, #f59e0b, #d97706); color: #000; font-size: 8px; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; font-weight: 800; }
+.rv-gold-badge { background: #3b2a06; color: #fbbf24; border: 1px solid #d97706; font-size: 10px; font-weight: 800; padding: 4px 8px; border-radius: 999px; letter-spacing: .06em; }
+.courses { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rv-course-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 18px; padding: 12px 16px; background: #0c1836; border: 1px solid #1e3a8a; border-radius: 12px; }
+.rv-pdf-btn { background: #1261ff; color: #fff; border: 1px solid #1261ff; border-radius: 8px; padding: 8px 14px; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+.rv-pdf-btn:hover { background: #2563eb; }
+.study-problem img, .rv-ms-modal img, .rv-extract img, .study-solution img { max-width: 100%; height: auto; border-radius: 8px; margin: 8px 0; display: block; background: #ffffff; padding: 8px; }
+.rv-extract { background: #111111; border: 1px solid #333333; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+.rv-extract h4 { margin: 0 0 8px; color: #60a5fa; font-size: 14px; }
+.rv-block { margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px dashed #333333; }
+.rv-ms-modal { width: min(1240px, 95vw); max-width: 95vw; max-height: 90vh; padding: 0; border-radius: 14px; overflow: hidden; background: #0a0a0a; color: #ffffff; border: 1px solid #333333; }
+.rv-ms-top { padding: 14px 20px; border-bottom: 1px solid #2a2a2a; background: #111111; align-items: center; }
+.rv-ms-top h2 { font-size: 17px; color: #ffffff; }
+.rv-ms-split { display: grid; grid-template-columns: 1fr 1fr; height: min(74vh, 760px); }
+.rv-ms-pane { padding: 20px 24px; overflow-y: auto; line-height: 1.6; }
+.rv-ms-pane h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: #60a5fa; margin-bottom: 12px; }
+.rv-ms-right { background: #141414; border-left: 1px solid #2a2a2a; }
+.rv-loading { padding: 36px; text-align: center; color: var(--muted); font-weight: 600; }
+@media (max-width: 850px) {
+  .courses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rv-ms-split { grid-template-columns: 1fr; height: auto; max-height: 78vh; overflow-y: auto; }
+  .rv-ms-right { border-left: 0; border-top: 1px solid #2a2a2a; }
+}
