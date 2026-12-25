@@ -892,3 +892,18 @@ body {
     animation: none !important;
   }
 }
+
+/* Uncomplete & Progress Reset Controls */
+.study-actions [aria-pressed="true"]:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+.progress-block { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.progress-block:last-child { border-bottom: 0; }
+.progress-block .progress-row { border-bottom: 0; grid-template-columns: minmax(180px, 1.5fr) 1fr 72px auto; }
+.sg-mini-btn { min-height: 28px; padding: 4px 10px; font-size: 11.5px; }
+.sg-done-list { margin: 4px 0 8px 0; font-size: 12.5px; }
+.sg-done-list summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.sg-done-list ul { list-style: none; padding: 8px 0 0; margin: 0; display: grid; gap: 6px; }
+.sg-done-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; background: var(--surface-alt); }

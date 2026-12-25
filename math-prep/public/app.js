@@ -111,7 +111,7 @@ function questionCard(question, label, title, section) {
   <div class="study-card-grid"><div class="study-problem">${questionBody(question)}
    ${question.id==='aa-hl-1.08-q03'?'<p class="muted">The prime assertion in part (c) is an open conjecture and carries no marks.</p>':''}</div>
    <div class="study-actions">${question.course?.startsWith('rv_')?`<button type="button" class="primary" data-rv-modal="${question.id}">Mark Scheme (Split)</button>`:''}<button type="button" class="secondary" data-solution aria-expanded="false" aria-controls="solution-${question.id}">Show markscheme</button>
-    <button type="button" class="secondary" data-complete="${question.id}" aria-pressed="${completed.has(question.id)}">${completed.has(question.id)?'✓ Completed':'Mark complete'}</button>
+    <button type="button" class="secondary" data-complete="${question.id}" aria-pressed="${completed.has(question.id)}" title="${completed.has(question.id)?'Click to mark incomplete':'Mark this question complete'}">${completed.has(question.id)?'✓ Completed · Undo':'Mark complete'}</button>
    </div></div>
    <div class="solution study-solution" id="solution-${question.id}" hidden><h3>Worked markscheme</h3>${workedSolution(question)}</div>
  </article>`;
@@ -222,7 +222,8 @@ function setupPractice(unit) {
      get('study-count').focus({preventScroll:true});
    }else{
      button.setAttribute('aria-pressed',String(completed.has(id)));
-     button.textContent=completed.has(id)?'✓ Completed':'Mark complete';
+     button.title=completed.has(id)?'Click to mark incomplete':'Mark this question complete';
+     button.textContent=completed.has(id)?'✓ Completed · Undo':'Mark complete';
    }
  });
 }
@@ -668,13 +669,14 @@ function daily(part,id){
  if(entry?.kind==='past')card=`<span class="tag">Past paper</span><h2>Question ${entry.item.question.n}</h2>${paperQuestionBody(entry.item)}`;
  if(entry?.kind==='original'){
    const q=entry.item;
-   card=`<span class="tag">Original</span><span class="tag">${q.marks} marks</span><h2>${q.title}</h2>${questionBody(q)}
-   <details class="solution"><summary>Worked solution and marks</summary>${workedSolution(q)}</details>
-   <div class="actions"><a class="secondary" href="#checker/${q.id}">${icon('spark')} Check my answer</a></div>`;
+   const isDone=completed.has(q.id);
+   card=`<span class="tag">Original</span><span class="tag">${q.marks} marks</span>${isDone?'<span class="tag" style="background:#dcfce7;color:#166534">✓ Completed</span>':''}<h2>${q.title}</h2>${questionBody(q)}
+   <details class="solution"><summary>Worked solution and marks</summary>${workedSolution(q)}</details>`;
  }
+ const dailyDone=entry?.kind==='original'&&completed.has(entry.item.id);
  return title('Daily Practice','Keep going at your own pace with original questions, past papers, or both.')+coursePicker()+modes+
  `<div class="daily-bar"><div class="practice-switch" aria-label="Daily question source">${sourceButtons}</div><span class="muted">${count} completed today</span></div>
- <article class="panel daily-card">${card}${entry?`<div class="actions daily-actions"><button class="primary" id="daily-next">Complete &amp; next ${icon('arrow')}</button><button class="secondary" id="daily-skip">Skip question</button></div>`:''}</article>`;
+ <article class="panel daily-card">${card}${entry?`<div class="actions daily-actions"><button class="primary" id="daily-next">Complete &amp; next ${icon('arrow')}</button>${dailyDone?'<button class="secondary" type="button" id="daily-uncomplete">Mark incomplete</button>':''}<button class="secondary" id="daily-skip">Skip question</button></div>`:''}</article>`;
 }
 function setupDaily(){
  main.querySelectorAll('[data-daily-source]').forEach(button=>button.onclick=()=>{
@@ -698,18 +700,52 @@ function setupDaily(){
  }
  if(get('daily-next'))get('daily-next').onclick=()=>advance(true,'daily-next');
  if(get('daily-skip'))get('daily-skip').onclick=()=>advance(false,'daily-skip');
+ if(get('daily-uncomplete'))get('daily-uncomplete').onclick=()=>{
+   const {entry}=currentDaily();
+   if(entry?.kind==='original'){
+     completed.delete(entry.item.id);
+     save('mathprep-completed',[...completed]);
+     render();
+   }
+ };
 }
 function progress(){
  const mathNote=activeCourse.id==='rv_math_aa_hl'
    ? `<p class="muted" style="margin:6px 0 14px">Includes all 4 IB Mathematics courses: Analysis &amp; Approaches (HL &amp; SL) and Applications &amp; Interpretation (HL &amp; SL).</p>`
    : '';
- return title('My progress','Track the questions you’ve marked complete on this device.')+coursePicker()+`<section class="panel"><h2>${activeCourse.name} progress</h2>${mathNote}${visibleTopics().map(t=>{
+ const courseDoneIds=[...completed].filter(id=>id.startsWith(`${activeCourse.id}-`));
+ const rows=visibleTopics().map(t=>{
    const total=activeCourse.rv?t.count:forTopic(t.number).length;
-   const done=activeCourse.rv
-     ?[...completed].filter(id=>id.startsWith(`${activeCourse.id}-t${t.number}-`)).length
-     :forTopic(t.number).filter(q=>completed.has(q.id)).length;
-   return `<div class="progress-row"><a href="#practice/${t.number}" class="text-link">${t.name}</a><progress aria-label="${t.name}" value="${done}" max="${Math.max(1,total)}"></progress><span class="muted">${done}/${total}</span></div>`;
- }).join('')}</section>`;
+   const topicIds=activeCourse.rv
+     ?[...completed].filter(id=>id.startsWith(`${activeCourse.id}-t${t.number}-`))
+     :forTopic(t.number).filter(q=>completed.has(q.id)).map(q=>q.id);
+   const done=topicIds.length;
+   const itemsList=done?`<details class="sg-done-list"><summary>Manage ${done} completed question${done===1?'':'s'}</summary><ul>${topicIds.map(id=>{
+     const qNum=id.split('-q')[1]||id;
+     return `<li><a class="text-link" href="#practice/${t.number}/${id}">Question ${escapeText(qNum)}</a><button type="button" class="secondary sg-mini-btn" data-uncomplete-id="${escapeText(id)}">Uncomplete</button></li>`;
+   }).join('')}</ul></details>`:'';
+   return `<div class="progress-block"><div class="progress-row"><a href="#practice/${t.number}" class="text-link">${t.name}</a><progress aria-label="${t.name}" value="${done}" max="${Math.max(1,total)}"></progress><span class="muted">${done}/${total}</span>${done?`<button type="button" class="secondary sg-mini-btn" data-reset-topic="${t.number}">Reset</button>`:''}</div>${itemsList}</div>`;
+ }).join('');
+ return title('My progress','Track or uncomplete questions you’ve marked complete on this device.')+coursePicker()+`<section class="panel"><div class="section-head"><h2>${activeCourse.name} progress</h2>${courseDoneIds.length?`<button type="button" class="secondary sg-mini-btn" id="reset-course-progress">Reset all ${activeCourse.name}</button>`:''}</div>${mathNote}${rows}</section>`;
+}
+function setupProgress(){
+ main.querySelectorAll('[data-uncomplete-id]').forEach(btn=>btn.onclick=()=>{
+   completed.delete(btn.dataset.uncompleteId);
+   save('mathprep-completed',[...completed]);
+   render();
+ });
+ main.querySelectorAll('[data-reset-topic]').forEach(btn=>btn.onclick=()=>{
+   const prefix=`${activeCourse.id}-t${btn.dataset.resetTopic}-`;
+   for(const id of [...completed])if(id.startsWith(prefix))completed.delete(id);
+   save('mathprep-completed',[...completed]);
+   render();
+ });
+ get('reset-course-progress')?.addEventListener('click',()=>{
+   const prefix=`${activeCourse.id}-`;
+   for(const id of [...completed])if(id.startsWith(prefix))completed.delete(id);
+   save('mathprep-completed',[...completed]);
+   render();
+ });
 }
 function checker(id){
  if(activeCourse.rv&&!isRvCourseLoaded(activeCourse.id)){
@@ -865,6 +901,7 @@ function render(){
  if(view==='practice-set'){setupTenQuestions();setupPaperPages(main);}
  if(view==='dashboard')drawGraph();
  if(view==='practice')setupPractice(Number(part));
+ if(view==='progress')setupProgress();
  main.classList.remove('sg-view-enter');
  void main.offsetWidth;
  main.classList.add('sg-view-enter');
