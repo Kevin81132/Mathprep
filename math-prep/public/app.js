@@ -865,9 +865,17 @@ function render(){
  if(view==='practice-set'){setupTenQuestions();setupPaperPages(main);}
  if(view==='dashboard')drawGraph();
  if(view==='practice')setupPractice(Number(part));
+ main.classList.remove('sg-view-enter');
+ void main.offsetWidth;
+ main.classList.add('sg-view-enter');
 }
 window.addEventListener('resize',drawGraph);
-window.addEventListener('hashchange',()=>{const dr=get('rv-mobile-drawer');if(dr)dr.hidden=true;get('menu').setAttribute('aria-expanded','false');render();window.scrollTo(0,0);});
+window.addEventListener('hashchange',()=>{
+  const dr=get('rv-mobile-drawer');if(dr)dr.hidden=true;
+  get('menu').setAttribute('aria-expanded','false');
+  if(location.hash==='#auth'){openAuthOverlay(true);return;}
+  render();window.scrollTo(0,0);
+});
 get('menu').setAttribute('aria-expanded','false');
 get('menu').onclick=()=>{const dr=get('rv-mobile-drawer');if(!dr)return;dr.hidden=!dr.hidden;get('menu').setAttribute('aria-expanded',String(!dr.hidden));};
 get('help').onclick=()=>get('guide').showModal();
@@ -886,5 +894,132 @@ function applyTheme(mode){
 }
 applyTheme(localStorage.getItem('rv-theme')==='dark'?'dark':'light');
 if(themeBtn)themeBtn.onclick=()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+
+// Tactile Click Ripple on Buttons & Interactive Cards
+document.addEventListener('pointerdown',event=>{
+  const target=event.target.closest('.primary,.secondary,.rv-nav-link,.rv-theme-btn,.icon-button,.course,.rv-subject-card,.topic-card,.rv-dropdown-item');
+  if(!target||target.disabled)return;
+  const rect=target.getBoundingClientRect();
+  const size=Math.max(rect.width,rect.height);
+  const ripple=document.createElement('span');
+  ripple.className='sg-ripple';
+  ripple.style.width=ripple.style.height=`${size}px`;
+  ripple.style.left=`${event.clientX-rect.left-size/2}px`;
+  ripple.style.top=`${event.clientY-rect.top-size/2}px`;
+  target.appendChild(ripple);
+  setTimeout(()=>ripple.remove(),580);
+});
+
+// Cinematic Opening Scene (plays once per browser session)
+(function initOpeningIntro(){
+  const intro=get('sg-intro');
+  if(!intro)return;
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  let seen=false;
+  try{seen=Boolean(sessionStorage.getItem('sg-intro-seen'));}catch{}
+  if(reduced||seen)return;
+  intro.hidden=false;
+  let closed=false;
+  const dismiss=()=>{
+    if(closed)return;
+    closed=true;
+    try{sessionStorage.setItem('sg-intro-seen','1');}catch{}
+    intro.classList.add('sg-intro-exit');
+    setTimeout(()=>{intro.hidden=true;intro.classList.remove('sg-intro-exit');},660);
+  };
+  const timer=setTimeout(dismiss,2150);
+  get('sg-intro-skip')?.addEventListener('click',()=>{clearTimeout(timer);dismiss();});
+  intro.addEventListener('click',e=>{if(e.target===intro){clearTimeout(timer);dismiss();}});
+  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!closed){clearTimeout(timer);dismiss();}},{once:true});
+})();
+
+// Hidden VIS Student Auth (@student.vis.ac.at) — active when server sets REQUIRE_VIS_AUTH=true or previewed via #auth
+let authRequired=false;
+let pendingEmail='';
+function openAuthOverlay(isPreview=false){
+  const overlay=get('sg-auth-overlay');
+  if(!overlay)return;
+  overlay.hidden=false;
+  const closeBtn=get('sg-auth-close');
+  if(closeBtn)closeBtn.hidden=!isPreview;
+}
+function closeAuthOverlay(){
+  const overlay=get('sg-auth-overlay');
+  if(overlay)overlay.hidden=true;
+}
+(async function initVisAuth(){
+  const emailForm=get('sg-auth-email-form');
+  const codeForm=get('sg-auth-code-form');
+  const statusEl=get('sg-auth-status');
+  const logoutBtn=get('sg-logout');
+  const greeting=get('sg-greeting');
+  if(!emailForm||!codeForm)return;
+
+  get('sg-auth-close')?.addEventListener('click',()=>{closeAuthOverlay();if(location.hash==='#auth')history.replaceState(null,'','#dashboard');});
+  get('sg-auth-back')?.addEventListener('click',()=>{codeForm.hidden=true;emailForm.hidden=false;statusEl.textContent='';});
+
+  emailForm.onsubmit=async e=>{
+    e.preventDefault();
+    const email=get('sg-auth-email').value.trim().toLowerCase();
+    if(!/^[a-z0-9._%+-]+@student\.vis\.ac\.at$/i.test(email)){
+      statusEl.textContent='Please use a valid @student.vis.ac.at school email.';
+      return;
+    }
+    const btn=get('sg-auth-send');
+    btn.disabled=true;statusEl.textContent='Sending verification code…';
+    try{
+      const r=await fetch('/api/auth/request-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+      const d=await r.json();
+      if(!r.ok)throw new Error(d.error||'Failed to send code.');
+      pendingEmail=email;
+      get('sg-auth-sent-note').textContent=d.message;
+      emailForm.hidden=true;codeForm.hidden=false;
+      statusEl.textContent='';
+      get('sg-auth-code').focus();
+    }catch(err){statusEl.textContent=err.message;}
+    finally{btn.disabled=false;}
+  };
+
+  codeForm.onsubmit=async e=>{
+    e.preventDefault();
+    const code=get('sg-auth-code').value.trim();
+    const btn=get('sg-auth-verify');
+    btn.disabled=true;statusEl.textContent='Verifying code…';
+    try{
+      const r=await fetch('/api/auth/verify-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:pendingEmail,code})});
+      const d=await r.json();
+      if(!r.ok)throw new Error(d.error||'Verification failed.');
+      if(greeting)greeting.innerHTML=`Hi, <strong>${escapeText(d.name)}</strong>`;
+      if(logoutBtn)logoutBtn.hidden=false;
+      statusEl.textContent='';
+      closeAuthOverlay();
+      if(location.hash==='#auth')location.hash='#dashboard';
+      else render();
+    }catch(err){statusEl.textContent=err.message;}
+    finally{btn.disabled=false;}
+  };
+
+  logoutBtn?.addEventListener('click',async()=>{
+    await fetch('/api/auth/logout',{method:'POST'}).catch(()=>{});
+    logoutBtn.hidden=true;
+    if(authRequired)openAuthOverlay(false);
+  });
+
+  try{
+    const [cfg,me]=await Promise.all([
+      fetch('/api/auth/config').then(r=>r.json()),
+      fetch('/api/auth/me').then(r=>r.json())
+    ]);
+    authRequired=Boolean(cfg.enabled);
+    if(me.authenticated){
+      if(greeting)greeting.innerHTML=`Hi, <strong>${escapeText(me.name)}</strong>`;
+      if(logoutBtn)logoutBtn.hidden=false;
+    }else if(authRequired){
+      openAuthOverlay(false);
+    }else if(location.hash==='#auth'){
+      openAuthOverlay(true);
+    }
+  }catch{}
+})();
 
 render();

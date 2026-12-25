@@ -1,4 +1,5 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -12,6 +13,98 @@ http.setGlobalProxyFromEnv?.();
 
 const key=process.env.OPENAI_API_KEY;
 const model=process.env.OPENAI_MODEL||'gpt-4.1-mini';
+const authEnabled=process.env.REQUIRE_VIS_AUTH==='true';
+const authDomain='student.vis.ac.at';
+const authSecret=process.env.AUTH_SECRET||crypto.randomBytes(32).toString('hex');
+const resendKey=process.env.RESEND_API_KEY||'';
+const authFrom=process.env.AUTH_FROM_EMAIL||'ScholarGrid <onboarding@resend.dev>';
+const pendingCodes=new Map(); // email -> { hash, salt, expires, sentAt, attempts }
+
+function isValidVisEmail(email){
+ return typeof email==='string'&&/^[a-z0-9._%+-]+@student\.vis\.ac\.at$/i.test(email.trim())&&email.trim().length<=120;
+}
+function displayNameFromEmail(email){
+ const local=String(email||'').split('@')[0].split(/[._-]/)[0]||'Student';
+ return local.charAt(0).toUpperCase()+local.slice(1).toLowerCase();
+}
+function signSession(email){
+ const payload=Buffer.from(JSON.stringify({email,exp:Date.now()+30*24*3600*1000})).toString('base64url');
+ const sig=crypto.createHmac('sha256',authSecret).update(payload).digest('base64url');
+ return `${payload}.${sig}`;
+}
+function readSession(request){
+ const raw=request.headers.cookie||'';
+ const pair=raw.split(';').map(s=>s.trim()).find(s=>s.startsWith('sg_session='));
+ if(!pair)return null;
+ const token=pair.slice('sg_session='.length);
+ const [payload,sig]=token.split('.');
+ if(!payload||!sig)return null;
+ const expected=crypto.createHmac('sha256',authSecret).update(payload).digest('base64url');
+ if(sig.length!==expected.length||!crypto.timingSafeEqual(Buffer.from(sig),Buffer.from(expected)))return null;
+ try{
+   const data=JSON.parse(Buffer.from(payload,'base64url').toString('utf8'));
+   if(!data?.email||Date.now()>data.exp)return null;
+   return data;
+ }catch{return null;}
+}
+function sessionCookie(value,maxAge){
+ const secure=process.env.RENDER||process.env.NODE_ENV==='production'?'; Secure':'';
+ return `sg_session=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+}
+async function sendVerificationEmail(email,code){
+ if(resendKey){
+   const res=await fetch('https://api.resend.com/emails',{
+     method:'POST',
+     headers:{Authorization:`Bearer ${resendKey}`,'Content-Type':'application/json'},
+     signal:AbortSignal.timeout(15000),
+     body:JSON.stringify({
+       from:authFrom,
+       to:[email],
+       subject:`Your ScholarGrid verification code: ${code}`,
+       html:`<div style="font-family:sans-serif;max-width:460px;margin:0 auto;padding:24px"><h2 style="color:#1e3a8a;margin:0 0 12px">ScholarGrid Verification</h2><p>Use this one-time verification code to sign in with your VIS student account:</p><div style="font-size:32px;font-weight:800;letter-spacing:8px;background:#eff6ff;color:#1e3a8a;padding:16px;border-radius:10px;text-align:center;margin:18px 0">${code}</div><p style="color:#64748b;font-size:13px">This code expires in 10 minutes. If you didn't request it, you can ignore this email.</p></div>`
+     })
+   });
+   if(!res.ok)throw fail(502,'Could not send verification email. Please try again later.');
+   return true;
+ }
+ console.log(`[ScholarGrid Auth] Verification code for ${email}: ${code}`);
+ return false;
+}
+async function handleRequestCode(request,response){
+ if(!request.headers['content-type']?.startsWith('application/json'))throw fail(415,'Use JSON.');
+ const body=await parse(request);
+ const email=String(body?.email||'').trim().toLowerCase();
+ if(!isValidVisEmail(email))throw fail(403,`Only @${authDomain} school emails are allowed.`);
+ const existing=pendingCodes.get(email);
+ if(existing&&Date.now()-existing.sentAt<45000)throw fail(429,'Please wait 45 seconds before requesting a new code.');
+ const code=String(crypto.randomInt(100000,1000000));
+ const salt=crypto.randomBytes(16).toString('hex');
+ const hash=crypto.createHmac('sha256',salt).update(code).digest('hex');
+ pendingCodes.set(email,{hash,salt,expires:Date.now()+10*60*1000,sentAt:Date.now(),attempts:0});
+ if(pendingCodes.size>2000){
+   const now=Date.now();
+   for(const [k,v] of pendingCodes)if(v.expires<now)pendingCodes.delete(k);
+ }
+ const emailed=await sendVerificationEmail(email,code);
+ json(response,200,{ok:true,emailed,message:emailed?`Verification code sent to ${email}.`:`Verification code generated for ${email} (check server logs while email provider is unconfigured).`});
+}
+async function handleVerifyCode(request,response){
+ if(!request.headers['content-type']?.startsWith('application/json'))throw fail(415,'Use JSON.');
+ const body=await parse(request);
+ const email=String(body?.email||'').trim().toLowerCase();
+ const code=String(body?.code||'').trim();
+ if(!isValidVisEmail(email)||!/^\d{6}$/.test(code))throw fail(400,'Enter your @student.vis.ac.at email and the 6-digit code.');
+ const entry=pendingCodes.get(email);
+ if(!entry||Date.now()>entry.expires){pendingCodes.delete(email);throw fail(400,'Verification code expired. Please request a new code.');}
+ entry.attempts+=1;
+ if(entry.attempts>5){pendingCodes.delete(email);throw fail(429,'Too many incorrect attempts. Request a new code.');}
+ const hash=crypto.createHmac('sha256',entry.salt).update(code).digest('hex');
+ if(!crypto.timingSafeEqual(Buffer.from(hash),Buffer.from(entry.hash)))throw fail(401,'Incorrect verification code.');
+ pendingCodes.delete(email);
+ const token=signSession(email);
+ response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Set-Cookie':sessionCookie(token,30*24*3600),'X-Content-Type-Options':'nosniff'});
+ response.end(JSON.stringify({ok:true,email,name:displayNameFromEmail(email)}));
+}
 const files={
  '/':['public/index.html','text/html'],
  '/style.css':['public/style.css','text/css'],
@@ -246,11 +339,26 @@ const server=http.createServer(async(request,response)=>{
      });
      return response.end(download);
    }
+   if(request.method==='GET'&&path==='/api/auth/config')return json(response,200,{enabled:authEnabled,domain:authDomain,emailConfigured:Boolean(resendKey)});
+   if(request.method==='GET'&&path==='/api/auth/me'){
+     const session=readSession(request);
+     return json(response,200,session?{authenticated:true,email:session.email,name:displayNameFromEmail(session.email)}:{authenticated:false});
+   }
+   if(request.method==='POST'&&path==='/api/auth/request-code')return await handleRequestCode(request,response);
+   if(request.method==='POST'&&path==='/api/auth/verify-code')return await handleVerifyCode(request,response);
+   if(request.method==='POST'&&path==='/api/auth/logout'){
+     response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Set-Cookie':sessionCookie('',0),'X-Content-Type-Options':'nosniff'});
+     return response.end(JSON.stringify({ok:true}));
+   }
    if(request.method==='GET'&&path.startsWith('/paper-pdf/'))return await servePaperPdf(path,response);
    if(request.method==='GET'&&path.startsWith('/paper-page/'))return await paperPage(path,response);
    if(request.method==='GET'&&path==='/api/status')return json(response,200,{available:Boolean(key)});
-   if(request.method==='POST'&&path==='/api/grade')return await review(request,response);
+   if(request.method==='POST'&&path==='/api/grade'){
+     if(authEnabled&&!readSession(request))throw fail(401,'Sign in with your @student.vis.ac.at email first.');
+     return await review(request,response);
+   }
    if(request.method==='GET'&&/^\/rv-data\/[a-z0-9_]+\.json$/.test(path)){
+     if(authEnabled&&!readSession(request))throw fail(401,'Sign in with your @student.vis.ac.at email first.');
      const filePath=fileURLToPath(new URL('public'+path,import.meta.url));
      const info=await stat(filePath);
      response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Content-Length':info.size,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});

@@ -12,6 +12,71 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <!-- Ambient Colorful Background -->
+  <div class="sg-ambient-bg" aria-hidden="true">
+    <span class="sg-orb sg-orb-1"></span>
+    <span class="sg-orb sg-orb-2"></span>
+    <span class="sg-orb sg-orb-3"></span>
+    <span class="sg-orb sg-orb-4"></span>
+  </div>
+
+  <!-- Cinematic Opening Scene -->
+  <div id="sg-intro" class="sg-intro" role="presentation" hidden>
+    <div class="sg-intro-grid" aria-hidden="true"></div>
+    <div class="sg-intro-symbols" aria-hidden="true">
+      <span style="--x:14%;--y:22%;--d:0s">∑</span>
+      <span style="--x:84%;--y:19%;--d:0.25s">∫</span>
+      <span style="--x:20%;--y:78%;--d:0.15s">π</span>
+      <span style="--x:79%;--y:76%;--d:0.35s">Δ</span>
+      <span style="--x:50%;--y:14%;--d:0.2s">λ</span>
+      <span style="--x:88%;--y:48%;--d:0.3s">Ω</span>
+      <span style="--x:11%;--y:52%;--d:0.1s">∞</span>
+    </div>
+    <div class="sg-intro-center">
+      <div class="sg-intro-emblem">
+        <span class="sg-intro-ring"></span>
+        <span class="sg-intro-ring sg-intro-ring-2"></span>
+        <span class="sg-intro-mark">SG</span>
+      </div>
+      <div class="sg-intro-title-wrap">
+        <h1 class="sg-intro-title">ScholarGrid</h1>
+      </div>
+      <p class="sg-intro-sub">IB DIPLOMA STUDY HUB</p>
+      <div class="sg-intro-bar"><span></span></div>
+    </div>
+    <button type="button" class="sg-intro-skip" id="sg-intro-skip">Skip →</button>
+  </div>
+
+  <!-- Hidden VIS Student Auth Overlay (enabled via REQUIRE_VIS_AUTH=true or #auth) -->
+  <div id="sg-auth-overlay" class="sg-auth-overlay" hidden>
+    <div class="sg-auth-card" role="dialog" aria-modal="true" aria-labelledby="sg-auth-title">
+      <div class="sg-auth-head">
+        <span class="rv-brand-mark">SG</span>
+        <div>
+          <h2 id="sg-auth-title">VIS Student Sign In</h2>
+          <p class="muted">Exclusive access for Vienna International School students</p>
+        </div>
+      </div>
+      <form id="sg-auth-email-form" class="sg-auth-form">
+        <label for="sg-auth-email">School Email Address</label>
+        <input type="email" id="sg-auth-email" placeholder="firstname.lastname@student.vis.ac.at" autocomplete="email" required>
+        <p class="muted sg-auth-hint">Must end with <strong>@student.vis.ac.at</strong>. We’ll email you a 6-digit verification code.</p>
+        <button type="submit" class="primary" id="sg-auth-send">Send verification code →</button>
+      </form>
+      <form id="sg-auth-code-form" class="sg-auth-form" hidden>
+        <p class="muted" id="sg-auth-sent-note"></p>
+        <label for="sg-auth-code">6-Digit Verification Code</label>
+        <input type="text" id="sg-auth-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" autocomplete="one-time-code" required>
+        <div class="sg-auth-actions">
+          <button type="submit" class="primary" id="sg-auth-verify">Verify &amp; Enter</button>
+          <button type="button" class="secondary" id="sg-auth-back">Change email</button>
+        </div>
+      </form>
+      <p class="sg-auth-status" id="sg-auth-status" role="status"></p>
+      <button type="button" class="secondary sg-auth-close" id="sg-auth-close" hidden>Close preview</button>
+    </div>
+  </div>
+
   <header class="rv-topbar">
     <div class="rv-topbar-left">
       <button class="menu icon-button" id="menu" aria-label="Toggle navigation" data-icon="menu"></button>
@@ -34,7 +99,8 @@
       </nav>
     </div>
     <div class="rv-topbar-right">
-      <span class="rv-greeting">Hi, <strong>Kevin</strong></span>
+      <span class="rv-greeting" id="sg-greeting">Hi, <strong>Kevin</strong></span>
+      <button type="button" class="secondary sg-logout-btn" id="sg-logout" hidden>Sign out</button>
       <button type="button" class="rv-theme-btn" id="theme-toggle" aria-label="Toggle Light/Dark theme" title="Switch Light / Dark mode">🌙</button>
       <button type="button" class="icon-button" id="help" aria-label="Help guide" title="Help guide"><span data-icon="circle"></span></button>
     </div>
@@ -53,15 +119,13 @@
   </div>
 
   <dialog id="guide">
-    <div class="dialog-top"><h2>How to use RevisionVillage Study Hub</h2><button class="icon-button" id="close" aria-label="Close">✕</button></div>
+    <div class="dialog-top"><h2>How to use ScholarGrid</h2><button class="icon-button" id="close" aria-label="Close">✕</button></div>
     <ol>
-      <li>Choose any of your 6 paid IB Gold courses from the Dashboard or <strong>Subjects ▾</strong> menu.</li>
-      <li>Open a topic to browse every question, or click <strong>Download Full PDF</strong> for the offline Questionbank PDF.</li>
-      <li>Click <strong>Mark Scheme (Split)</strong> for side-by-side worked solutions, or <strong>Check my answer</strong> for AI grading.</li>
+      <li>Choose any of your 6 IB subjects from the Dashboard or <strong>Subjects ▾</strong> menu.</li>
+      <li>Open a topic to browse questions, filter by difficulty, and mark completed questions.</li>
+      <li>Click <strong>Mark Scheme (Split)</strong> for side-by-side worked solutions.</li>
       <li>Use <strong>My Progress</strong> to track completed questions on this device.</li>
     </ol>
-    <p>AI feedback uses OpenAI Vision &amp; text grading against the official mark scheme when <code>OPENAI_API_KEY</code> is configured.</p>
-    <p><a class="text-link" href="/ai-setup" target="_blank" rel="noopener">AI setup guide ↗</a></p>
   </dialog>
 
   <dialog id="paper-viewer" aria-labelledby="paper-viewer-title">
