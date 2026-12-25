@@ -916,11 +916,17 @@ body.sg-intro-active {
   overflow: hidden !important;
 }
 html.sg-intro-active .rv-topbar,
-body.sg-intro-active .rv-topbar {
+body.sg-intro-active .rv-topbar,
+html.sg-intro-active footer,
+body.sg-intro-active footer {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;
+}
+html.sg-intro-active .sg-intro:not(:has(canvas)) {
+  display: block !important;
+  background: #07061a !important;
 }
 .rv-topbar {
   transition: opacity 0.45s ease, background-color 0.35s ease;
