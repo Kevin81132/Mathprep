@@ -92,12 +92,10 @@ function dashboard(){
    </div>
    <div class="rv-dash-actions">
      <a class="primary" href="#practice">Open ${activeCourse.name} ${icon('arrow')}</a>
-     <a class="secondary" href="#checker">${icon('spark')} AI Answer Checker</a>
+     <a class="secondary" href="#daily">Daily Practice</a>
    </div>
  </section>
- <section class="section"><div class="section-head"><div><h2>My Gold Courses</h2><p>Select any of your 6 IB Diploma subjects to open its Questionbank or download the full PDF.</p></div></div><div class="rv-subject-grid">${subjectCards}</div></section>
- <section class="section"><div class="section-head"><div><h2>Explore ${activeCourse.name} by topic</h2><p>${courseContext()}</p></div><a class="rv-pdf-btn" href="${activeCourse.pdf}" target="_blank" rel="noopener">Download Full PDF ↗</a></div>${topicCards()}</section>
- <section class="checker-banner"><span class="course-icon" style="--accent:#2563eb">${icon('spark')}</span><div><h3>AI Answer Checker</h3><p>Type your working or upload a photo of your handwritten solution to get instant mark-scheme feedback.</p></div><a class="secondary" href="#checker">Answer checker ${icon('arrow')}</a></section>`;
+ <section class="section"><div class="section-head"><div><h2>My Gold Courses</h2><p>Select any of your 6 IB Diploma subjects to open its Questionbank or download the full PDF.</p></div></div><div class="rv-subject-grid">${subjectCards}</div></section>`;
 }
 function title(heading,description){return `<div class="page-title"><h1>${heading}</h1><p>${description}</p></div>`;}
 function curriculumSources(){
@@ -125,7 +123,6 @@ function questionCard(question, label, title, section) {
   <div class="study-card-grid"><div class="study-problem">${questionBody(question)}
    ${question.id==='aa-hl-1.08-q03'?'<p class="muted">The prime assertion in part (c) is an open conjecture and carries no marks.</p>':''}</div>
    <div class="study-actions">${question.course?.startsWith('rv_')?`<button type="button" class="primary" data-rv-modal="${question.id}">Mark Scheme (Split)</button>`:''}<button type="button" class="secondary" data-solution aria-expanded="false" aria-controls="solution-${question.id}">Show markscheme</button>
-    <a class="secondary" href="#checker/${question.id}">Check my answer ${icon('arrow')}</a>
     <button type="button" class="secondary" data-complete="${question.id}" aria-pressed="${completed.has(question.id)}">${completed.has(question.id)?'✓ Completed':'Mark complete'}</button>
    </div></div>
    <div class="solution study-solution" id="solution-${question.id}" hidden><h3>Worked markscheme</h3>${workedSolution(question)}</div>
@@ -834,7 +831,7 @@ function render(){
      history.replaceState(null,'',`#practice/${part}/${id}`);
    }
  }
- get('nav').innerHTML=navItems.filter(([key])=>key!=='practice').map(([key,label,symbol])=>`<a href="#${key}" ${key===view?'class="active" aria-current="page"':''}>${icon(symbol)}${label}</a>`).join('');
+ get('nav').innerHTML=navItems.filter(([key])=>key!=='practice'&&key!=='papers'&&key!=='checker').map(([key,label,symbol])=>`<a href="#${key}" ${key===view?'class="active" aria-current="page"':''}>${icon(symbol)}${label}</a>`).join('');
  document.querySelectorAll('[data-top]').forEach(a=>a.classList.toggle('active',a.dataset.top===view||(view==='practice-set'&&a.dataset.top==='daily')));
  const subMenu=get('rv-subjects-menu');
  if(subMenu){

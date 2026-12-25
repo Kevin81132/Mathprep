@@ -1,7 +1,7 @@
 export const rvCourses = [
   {
     id: 'rv_math_aa_hl',
-    name: 'Math AA HL',
+    name: 'Math',
     subtitle: 'Analysis & Approaches HL · 961 Qs',
     icon: 'function',
     accent: '#2563eb',
