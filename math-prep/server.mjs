@@ -256,12 +256,6 @@ const server=http.createServer(async(request,response)=>{
      response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Content-Length':info.size,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});
      return createReadStream(filePath).pipe(response);
    }
-   if(request.method==='GET'&&/^\/pdfs\/[A-Za-z0-9_.-]+\.pdf$/.test(path)){
-     const filePath=fileURLToPath(new URL('public'+path,import.meta.url));
-     const info=await stat(filePath);
-     response.writeHead(200,{'Content-Type':'application/pdf','Content-Length':info.size,'X-Content-Type-Options':'nosniff'});
-     return createReadStream(filePath).pipe(response);
-   }
    if(request.method==='GET'&&Object.hasOwn(files,path)){
      const [file,type]=files[path],data=await readFile(new URL(file,import.meta.url));
      response.writeHead(200,{'Content-Type':type==='application/pdf'?type:type+'; charset=utf-8','X-Content-Type-Options':'nosniff'});

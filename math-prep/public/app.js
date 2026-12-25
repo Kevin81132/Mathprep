@@ -54,7 +54,7 @@ const courseContext=()=>activeCourse.rv
  : `Explore the five IB syllabus topics for ${activeCourse.name}.`;
 const forTopic=(number,course=activeCourse)=>practiceQuestions.filter(q=>q.course===course.id&&q.topic===number);
 const theme=item=>`--accent:${item.accent};--tint:${item.tint}`;
-const rvCourseBar=()=>activeCourse.rv?`<div class="rv-course-bar"><div><strong>${activeCourse.name} — Full Questionbank</strong><div class="muted">${activeCourse.subtitle} · Questions + Worked Mark Schemes</div></div><a class="rv-pdf-btn" href="${activeCourse.pdf}" target="_blank" rel="noopener">Download Full PDF ↗</a></div>`:'';
+const rvCourseBar=()=>activeCourse.rv?`<div class="rv-course-bar"><div><strong>${activeCourse.name} — Questionbank</strong><div class="muted">${activeCourse.subtitle} · Questions &amp; Worked Mark Schemes</div></div></div>`:'';
 
 function coursePicker(){
  return `<div class="courses">${courses.map(c=>`<button class="course ${c===activeCourse?'active':''}" style="${theme(c)}" data-course="${c.id}" aria-pressed="${c===activeCourse}"><span class="course-icon">${icon(c.icon)}</span><span><strong>${c.name}</strong><small>${c.subtitle}</small></span>${c===activeCourse?`<span class="tick">${icon('tick')}</span>`:''}</button>`).join('')}</div>`;
@@ -75,27 +75,23 @@ function dashboard(){
    return `<article class="rv-subject-card ${c===activeCourse?'active':''}" style="${theme(c)}">
      <div class="rv-subject-top">
        <div class="rv-subject-meta"><span class="course-icon">${icon(c.icon)}</span><div><h3>${c.name}</h3><small>${total.toLocaleString()} ${unit} · ${done} done</small></div></div>
-       <span class="rv-gold-pill">GOLD</span>
      </div>
      <p class="muted">${c.subtitle}</p>
      <div class="rv-subject-foot">
        <button type="button" class="primary" data-open-course="${c.id}">Questionbank ${icon('arrow')}</button>
-       <a class="secondary" href="${c.pdf}" target="_blank" rel="noopener">PDF ↗</a>
      </div>
    </article>`;
  }).join('');
  return `<section class="rv-dash-hero">
    <div>
-     <span class="rv-hero-badge">${icon('graduation')} IB DIPLOMA · GOLD MEMBERSHIP</span>
      <h1>Welcome back, Kevin</h1>
-     <p>All 6 paid Revision Village Questionbanks, downloadable full PDFs, IB Past Papers, and AI Answer Checking in one place.</p>
+     <p>Build confidence with targeted practice and worked mark schemes across your IB Diploma subjects.</p>
    </div>
    <div class="rv-dash-actions">
-     <a class="primary" href="#practice">Open ${activeCourse.name} ${icon('arrow')}</a>
-     <a class="secondary" href="#daily">Daily Practice</a>
+     <a class="primary" href="#daily">Daily Practice ${icon('arrow')}</a>
    </div>
  </section>
- <section class="section"><div class="section-head"><div><h2>My Gold Courses</h2><p>Select any of your 6 IB Diploma subjects to open its Questionbank or download the full PDF.</p></div></div><div class="rv-subject-grid">${subjectCards}</div></section>`;
+ <section class="section"><div class="section-head"><div><h2>My Subjects</h2><p>Select any of your 6 IB Diploma subjects to open its Questionbank.</p></div></div><div class="rv-subject-grid">${subjectCards}</div></section>`;
 }
 function title(heading,description){return `<div class="page-title"><h1>${heading}</h1><p>${description}</p></div>`;}
 function curriculumSources(){
