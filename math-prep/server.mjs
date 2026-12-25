@@ -113,6 +113,7 @@ const files={
  '/pdfjs/pdf.min.mjs':['public/pdfjs/pdf.min.mjs','text/javascript'],
  '/pdfjs/pdf.worker.min.mjs':['public/pdfjs/pdf.worker.min.mjs','text/javascript'],
  '/app.js':['public/app.js','text/javascript'],
+ '/intro3d.mjs':['public/intro3d.mjs','text/javascript'],
  '/rv-courses.mjs':['public/rv-courses.mjs','text/javascript'],
  '/curriculum.mjs':['public/curriculum.mjs','text/javascript'],
  '/drills.mjs':['public/drills.mjs','text/javascript'],

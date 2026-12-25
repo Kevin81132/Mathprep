@@ -764,6 +764,7 @@ body {
 }
 .sg-intro-skip {
   position: absolute;
+  z-index: 20;
   bottom: 24px;
   right: 28px;
   background: rgba(255, 255, 255, 0.1);
