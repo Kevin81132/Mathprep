@@ -36,6 +36,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); }
 button, a, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -182,7 +183,59 @@ footer {
   font-size: 12px;
 }
 
-/* Dashboard & Cards */
+/* Dashboard & Purple Quadratic Hero */
+.hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #e6deff;
+  background: linear-gradient(112deg, #f3eeff 0%, #ece5ff 54%, #e0d5ff 100%);
+  border-radius: 17px;
+  padding: 30px 34px;
+  min-height: 255px;
+  display: flex;
+  align-items: center;
+  margin-bottom: 24px;
+}
+[data-theme="dark"] .hero {
+  border-color: #2e1065;
+  background: linear-gradient(112deg, #0a1d59 0%, #1a0043 54%, #130045 100%);
+}
+.hero canvas {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 48%;
+  height: 100%;
+  z-index: -1;
+  mask-image: linear-gradient(to right, transparent, #000 17%);
+}
+.hero-content { max-width: 56%; }
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #5533d3;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: #e8ddff;
+}
+[data-theme="dark"] .eyebrow { color: #c4b5fd; background: rgba(139, 92, 246, 0.2); }
+.hero h1 { font-size: clamp(32px, 3.8vw, 48px); font-weight: 800; line-height: 1.06; margin: 12px 0 10px; color: #191932; }
+[data-theme="dark"] .hero h1 { color: #ffffff; }
+.hero h1 span { color: #6343e7; }
+[data-theme="dark"] .hero h1 span { color: #a78bfa; }
+.hero p { color: #555371; font-size: 14px; max-width: 420px; }
+[data-theme="dark"] .hero p { color: #cbd5e1; }
+.hero .primary { margin-top: 16px; background: #6545ec; border-color: #6545ec; }
+@media (max-width: 680px) {
+  .hero { min-height: 220px; padding: 20px; }
+  .hero-content { max-width: 85%; }
+  .hero canvas { opacity: 0.45; width: 58%; }
+}
 .rv-dash-hero {
   background: linear-gradient(120deg, #0f295c 0%, #1e3a8a 60%, #2563eb 100%);
   color: #ffffff;

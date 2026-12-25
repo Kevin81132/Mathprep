@@ -82,15 +82,7 @@ function dashboard(){
      </div>
    </article>`;
  }).join('');
- return `<section class="rv-dash-hero">
-   <div>
-     <h1>Welcome back, Kevin</h1>
-     <p>Build confidence with targeted practice and worked mark schemes across your IB Diploma subjects.</p>
-   </div>
-   <div class="rv-dash-actions">
-     <a class="primary" href="#daily">Daily Practice ${icon('arrow')}</a>
-   </div>
- </section>
+ return `<section class="hero"><canvas id="graph" aria-hidden="true"></canvas><div class="hero-content"><span class="eyebrow">${icon('graduation')} IB Diploma Programme</span><h1>Master your<br><span>IB Diploma exams.</span></h1><p>Build confidence with targeted practice and worked mark schemes across your IB Diploma subjects.</p><a class="primary" href="#daily">Daily Practice ${icon('arrow')}</a></div></section>
  <section class="section"><div class="section-head"><div><h2>My Subjects</h2><p>Select any of your 6 IB Diploma subjects to open its Questionbank.</p></div></div><div class="rv-subject-grid">${subjectCards}</div></section>`;
 }
 function title(heading,description){return `<div class="page-title"><h1>${heading}</h1><p>${description}</p></div>`;}
@@ -708,7 +700,10 @@ function setupDaily(){
  if(get('daily-skip'))get('daily-skip').onclick=()=>advance(false,'daily-skip');
 }
 function progress(){
- return title('My progress','Track the questions you’ve marked complete on this device.')+coursePicker()+`<section class="panel"><h2>${activeCourse.name} progress</h2>${visibleTopics().map(t=>{
+ const mathNote=activeCourse.id==='rv_math_aa_hl'
+   ? `<p class="muted" style="margin:6px 0 14px">Includes all 4 IB Mathematics courses: Analysis &amp; Approaches (HL &amp; SL) and Applications &amp; Interpretation (HL &amp; SL).</p>`
+   : '';
+ return title('My progress','Track the questions you’ve marked complete on this device.')+coursePicker()+`<section class="panel"><h2>${activeCourse.name} progress</h2>${mathNote}${visibleTopics().map(t=>{
    const total=activeCourse.rv?t.count:forTopic(t.number).length;
    const done=activeCourse.rv
      ?[...completed].filter(id=>id.startsWith(`${activeCourse.id}-t${t.number}-`)).length
@@ -868,8 +863,10 @@ function render(){
  if(view==='papers'||view==='practice'&&id==='past'&&get('paper-results'))setupPapers();
  if(view==='daily'){if(part==='ten')setupTenQuestions('daily/ten');else setupDaily();setupPaperPages(main);}
  if(view==='practice-set'){setupTenQuestions();setupPaperPages(main);}
+ if(view==='dashboard')drawGraph();
  if(view==='practice')setupPractice(Number(part));
 }
+window.addEventListener('resize',drawGraph);
 window.addEventListener('hashchange',()=>{const dr=get('rv-mobile-drawer');if(dr)dr.hidden=true;get('menu').setAttribute('aria-expanded','false');render();window.scrollTo(0,0);});
 get('menu').setAttribute('aria-expanded','false');
 get('menu').onclick=()=>{const dr=get('rv-mobile-drawer');if(!dr)return;dr.hidden=!dr.hidden;get('menu').setAttribute('aria-expanded',String(!dr.hidden));};

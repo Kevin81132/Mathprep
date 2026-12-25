@@ -2,7 +2,7 @@ export const rvCourses = [
   {
     id: 'rv_math_aa_hl',
     name: 'Math',
-    subtitle: 'Analysis & Approaches HL · 961 Qs',
+    subtitle: 'Analysis & Approaches · 961 Qs',
     icon: 'function',
     accent: '#2563eb',
     tint: '#e0e7ff',
@@ -19,8 +19,8 @@ export const rvCourses = [
   },
   {
     id: 'rv_chemistry_hl',
-    name: 'Chemistry HL',
-    subtitle: 'IB Chemistry HL · 1,587 Qs',
+    name: 'Chemistry',
+    subtitle: 'IB Chemistry · 1,587 Qs',
     icon: 'spark',
     accent: '#0d9488',
     tint: '#ccfbf1',
@@ -38,8 +38,8 @@ export const rvCourses = [
   },
   {
     id: 'rv_physics_hl',
-    name: 'Physics HL',
-    subtitle: 'IB Physics HL · 1,103 Qs',
+    name: 'Physics',
+    subtitle: 'IB Physics · 1,103 Qs',
     icon: 'triangle',
     accent: '#4f46e5',
     tint: '#e0e7ff',
@@ -56,8 +56,8 @@ export const rvCourses = [
   },
   {
     id: 'rv_economics_hl',
-    name: 'Economics HL',
-    subtitle: 'IB Economics HL · 283 Qs',
+    name: 'Economics',
+    subtitle: 'IB Economics · 283 Qs',
     icon: 'chart',
     accent: '#b45309',
     tint: '#fef3c7',
@@ -73,8 +73,8 @@ export const rvCourses = [
   },
   {
     id: 'rv_business_hl',
-    name: 'Business HL',
-    subtitle: 'Business Management HL · 430 Qs',
+    name: 'Business',
+    subtitle: 'Business Management · 430 Qs',
     icon: 'book',
     accent: '#0369a1',
     tint: '#e0f2fe',
@@ -91,7 +91,7 @@ export const rvCourses = [
   },
   {
     id: 'rv_english_sl',
-    name: 'English Lang & Lit SL',
+    name: 'English Lang & Lit',
     subtitle: 'Paper 1 & Paper 2 · 79 Case Studies',
     icon: 'book',
     accent: '#9333ea',
