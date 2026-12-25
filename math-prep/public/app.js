@@ -5,7 +5,17 @@ import {courses as baseCourses,topicsFor,questions,practiceQuestions,questionTyp
 import {rvCourses,ensureRvCourseLoaded,isRvCourseLoaded} from './rv-courses.mjs';
 
 const courses = [...rvCourses];
+const allCourses = [...rvCourses, ...baseCourses];
+const mathTracks = [
+  { id: 'rv_math_aa_hl', label: 'AA HL · Full Questionbank' },
+  { id: 'aahl', label: 'AA HL · Chapters & Ultra' },
+  { id: 'aihl', label: 'AI HL' },
+  { id: 'aasl', label: 'AA SL' },
+  { id: 'aisl', label: 'AI SL' },
+];
+const isMathCourse = c => Boolean(c && (c.id === 'rv_math_aa_hl' || ['aahl', 'aihl', 'aasl', 'aisl'].includes(c.id)));
 let paperTrack = 'aahl';
+let lastMathTrack = 'rv_math_aa_hl';
 
 import {sources} from './curriculum.mjs';
 
@@ -41,23 +51,31 @@ function workedSolution(question){
 const navItems=[['dashboard','Dashboard','home'],['practice','Topic practice','book'],['papers','Past papers','book'],['daily','Daily Practice','spark'],['checker','Answer checker','spark'],['progress','My progress','chart']];
 const main=document.querySelector('#main');
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
-let activeCourse=courses.find(c=>c.id===read('mathprep-course','rv_math_aa_hl'))??courses[0];
+let activeCourse=allCourses.find(c=>c.id===read('mathprep-course','rv_math_aa_hl'))??courses[0];
+if(isMathCourse(activeCourse))lastMathTrack=activeCourse.id;
 const completed=new Set(read('mathprep-completed',[]));
 const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{/* Keep the current session usable. */}};
 const topics=()=>activeCourse.rv?activeCourse.topics:topicsFor(activeCourse.id);
 const visibleTopics=()=>topics().filter(t=>activeCourse.id!=='aahl'||t.bankTopic);
 const unitLabel=()=>activeCourse.id==='aahl'?'Chapter':'Topic';
 const courseContext=()=>activeCourse.rv
- ? `Full Revision Village Gold Questionbank for ${activeCourse.name} — Questions, Mark Schemes & AI Checking.`
+ ? `Full Questionbank for ${activeCourse.name} — Questions & Worked Mark Schemes.`
  : activeCourse.id==='aahl'
- ? 'Explore six AA HL topics with original practice and worked markschemes.'
- : `Explore the five IB syllabus topics for ${activeCourse.name}.`;
+ ? 'Explore AA HL chapters, subtopics, and Ultra Challenge questions.'
+ : `Explore the five IB syllabus topics and subtopics for ${activeCourse.name}.`;
 const forTopic=(number,course=activeCourse)=>practiceQuestions.filter(q=>q.course===course.id&&q.topic===number);
 const theme=item=>`--accent:${item.accent};--tint:${item.tint}`;
 const rvCourseBar=()=>activeCourse.rv?`<div class="rv-course-bar"><div><strong>${activeCourse.name} — Questionbank</strong><div class="muted">${activeCourse.subtitle} · Questions &amp; Worked Mark Schemes</div></div></div>`:'';
+function mathTrackBar(){
+ if(!isMathCourse(activeCourse))return '';
+ return `<div class="sg-math-bar" role="group" aria-label="Math course tracks"><span class="sg-math-label">Math Course:</span>${mathTracks.map(t=>`<button type="button" class="sg-math-pill ${activeCourse.id===t.id?'active':''}" data-math-track="${t.id}" aria-pressed="${activeCourse.id===t.id}">${t.label}</button>`).join('')}</div>`;
+}
 
 function coursePicker(){
- return `<div class="courses">${courses.map(c=>`<button class="course ${c===activeCourse?'active':''}" style="${theme(c)}" data-course="${c.id}" aria-pressed="${c===activeCourse}"><span class="course-icon">${icon(c.icon)}</span><span><strong>${c.name}</strong><small>${c.subtitle}</small></span>${c===activeCourse?`<span class="tick">${icon('tick')}</span>`:''}</button>`).join('')}</div>`;
+ return `<div class="courses">${courses.map(c=>{
+   const isSelected=c.id==='rv_math_aa_hl'?isMathCourse(activeCourse):c===activeCourse;
+   return `<button class="course ${isSelected?'active':''}" style="${theme(c)}" data-course="${c.id}" aria-pressed="${isSelected}"><span class="course-icon">${icon(c.icon)}</span><span><strong>${c.name}</strong><small>${c.subtitle}</small></span>${isSelected?`<span class="tick">${icon('tick')}</span>`:''}</button>`;
+ }).join('')}</div>${mathTrackBar()}`;
 }
 function topicCards(){
  const cards=items=>`<div class="topic-grid">${items.map(t=>{
@@ -710,10 +728,12 @@ function setupDaily(){
  };
 }
 function progress(){
- const mathNote=activeCourse.id==='rv_math_aa_hl'
-   ? `<p class="muted" style="margin:6px 0 14px">Includes all 4 IB Mathematics courses: Analysis &amp; Approaches (HL &amp; SL) and Applications &amp; Interpretation (HL &amp; SL).</p>`
+ const mathNote=isMathCourse(activeCourse)
+   ? `<p class="muted" style="margin:6px 0 14px">Switch between all 4 IB Mathematics courses above (AA HL, AI HL, AA SL, AI SL) to view or reset progress for each track.</p>`
    : '';
- const courseDoneIds=[...completed].filter(id=>id.startsWith(`${activeCourse.id}-`));
+ const courseDoneIds=activeCourse.rv
+   ?[...completed].filter(id=>id.startsWith(`${activeCourse.id}-`))
+   :visibleTopics().flatMap(t=>forTopic(t.number).filter(q=>completed.has(q.id)).map(q=>q.id));
  const rows=visibleTopics().map(t=>{
    const total=activeCourse.rv?t.count:forTopic(t.number).length;
    const topicIds=activeCourse.rv
@@ -721,12 +741,13 @@ function progress(){
      :forTopic(t.number).filter(q=>completed.has(q.id)).map(q=>q.id);
    const done=topicIds.length;
    const itemsList=done?`<details class="sg-done-list"><summary>Manage ${done} completed question${done===1?'':'s'}</summary><ul>${topicIds.map(id=>{
-     const qNum=id.split('-q')[1]||id;
-     return `<li><a class="text-link" href="#practice/${t.number}/${id}">Question ${escapeText(qNum)}</a><button type="button" class="secondary sg-mini-btn" data-uncomplete-id="${escapeText(id)}">Uncomplete</button></li>`;
+     const qNum=id.includes('-q')?`Question ${id.split('-q')[1]}`:(questions.find(q=>q.id===id)?.title||id);
+     return `<li><a class="text-link" href="#practice/${t.number}/${id}">${escapeText(qNum)}</a><button type="button" class="secondary sg-mini-btn" data-uncomplete-id="${escapeText(id)}">Uncomplete</button></li>`;
    }).join('')}</ul></details>`:'';
    return `<div class="progress-block"><div class="progress-row"><a href="#practice/${t.number}" class="text-link">${t.name}</a><progress aria-label="${t.name}" value="${done}" max="${Math.max(1,total)}"></progress><span class="muted">${done}/${total}</span>${done?`<button type="button" class="secondary sg-mini-btn" data-reset-topic="${t.number}">Reset</button>`:''}</div>${itemsList}</div>`;
  }).join('');
- return title('My progress','Track or uncomplete questions you’ve marked complete on this device.')+coursePicker()+`<section class="panel"><div class="section-head"><h2>${activeCourse.name} progress</h2>${courseDoneIds.length?`<button type="button" class="secondary sg-mini-btn" id="reset-course-progress">Reset all ${activeCourse.name}</button>`:''}</div>${mathNote}${rows}</section>`;
+ const headingName=isMathCourse(activeCourse)?`Math (${mathTracks.find(t=>t.id===activeCourse.id)?.label||activeCourse.name})`:activeCourse.name;
+ return title('My progress','Track or uncomplete questions you’ve marked complete on this device.')+coursePicker()+`<section class="panel"><div class="section-head"><h2>${escapeText(headingName)} progress</h2>${courseDoneIds.length?`<button type="button" class="secondary sg-mini-btn" id="reset-course-progress">Reset all</button>`:''}</div>${mathNote}${rows}</section>`;
 }
 function setupProgress(){
  main.querySelectorAll('[data-uncomplete-id]').forEach(btn=>btn.onclick=()=>{
@@ -735,14 +756,23 @@ function setupProgress(){
    render();
  });
  main.querySelectorAll('[data-reset-topic]').forEach(btn=>btn.onclick=()=>{
-   const prefix=`${activeCourse.id}-t${btn.dataset.resetTopic}-`;
-   for(const id of [...completed])if(id.startsWith(prefix))completed.delete(id);
+   const unit=Number(btn.dataset.resetTopic);
+   if(activeCourse.rv){
+     const prefix=`${activeCourse.id}-t${unit}-`;
+     for(const id of [...completed])if(id.startsWith(prefix))completed.delete(id);
+   }else{
+     for(const q of forTopic(unit))completed.delete(q.id);
+   }
    save('mathprep-completed',[...completed]);
    render();
  });
  get('reset-course-progress')?.addEventListener('click',()=>{
-   const prefix=`${activeCourse.id}-`;
-   for(const id of [...completed])if(id.startsWith(prefix))completed.delete(id);
+   if(activeCourse.rv){
+     const prefix=`${activeCourse.id}-`;
+     for(const id of [...completed])if(id.startsWith(prefix))completed.delete(id);
+   }else{
+     for(const t of visibleTopics())for(const q of forTopic(t.number))completed.delete(q.id);
+   }
    save('mathprep-completed',[...completed]);
    render();
  });
@@ -862,9 +892,14 @@ function render(){
  document.querySelectorAll('[data-top]').forEach(a=>a.classList.toggle('active',a.dataset.top===view||(view==='practice-set'&&a.dataset.top==='daily')));
  const subMenu=get('rv-subjects-menu');
  if(subMenu){
-   subMenu.innerHTML=courses.map(c=>`<button type="button" class="rv-dropdown-item ${c===activeCourse?'active':''}" data-pick-subject="${c.id}"><span>${c.name}</span><small>${c.topics.reduce((s,t)=>s+t.count,0)} Qs</small></button>`).join('');
+   subMenu.innerHTML=courses.map(c=>{
+     const isSel=c.id==='rv_math_aa_hl'?isMathCourse(activeCourse):c===activeCourse;
+     const countLabel=c.id==='rv_math_aa_hl'?'4 tracks':`${c.topics.reduce((s,t)=>s+t.count,0)} Qs`;
+     return `<button type="button" class="rv-dropdown-item ${isSel?'active':''}" data-pick-subject="${c.id}"><span>${c.name}</span><small>${countLabel}</small></button>`;
+   }).join('');
    subMenu.querySelectorAll('[data-pick-subject]').forEach(btn=>btn.onclick=()=>{
-     activeCourse=courses.find(c=>c.id===btn.dataset.pickSubject);
+     const targetId=btn.dataset.pickSubject==='rv_math_aa_hl'?lastMathTrack:btn.dataset.pickSubject;
+     activeCourse=allCourses.find(c=>c.id===targetId)??courses[0];
      save('mathprep-course',activeCourse.id);
      subMenu.hidden=true;
      get('rv-subjects-btn')?.setAttribute('aria-expanded','false');
@@ -876,9 +911,17 @@ function render(){
    (part==='setup'?'':'<p class="daily-modes"><a class="text-link" href="#practice-set/setup">Set options</a></p>')+
    tenQuestionView(part==='setup'),practice:()=>practice(Number(part),id),papers:()=>papers(part),daily:()=>daily(part,id),checker:()=>checker(part),progress})[view]();
  main.querySelectorAll('[data-open-course]').forEach(btn=>btn.onclick=()=>{
-   activeCourse=courses.find(c=>c.id===btn.dataset.openCourse);
+   const targetId=btn.dataset.openCourse==='rv_math_aa_hl'?lastMathTrack:btn.dataset.openCourse;
+   activeCourse=allCourses.find(c=>c.id===targetId)??courses[0];
    save('mathprep-course',activeCourse.id);
    location.hash='#practice';
+ });
+ main.querySelectorAll('[data-math-track]').forEach(btn=>btn.onclick=()=>{
+   lastMathTrack=btn.dataset.mathTrack;
+   activeCourse=allCourses.find(c=>c.id===lastMathTrack)??courses[0];
+   save('mathprep-course',activeCourse.id);
+   if(view==='practice'&&part)history.replaceState(null,'','#practice');
+   render();
  });
  main.querySelectorAll('[data-paper-track]').forEach(btn=>btn.onclick=()=>{
    paperTrack=btn.dataset.paperTrack;
@@ -887,13 +930,14 @@ function render(){
    render();
  });
  main.querySelectorAll('[data-course]').forEach(item=>item.onclick=()=>{
-   activeCourse=courses.find(c=>c.id===item.dataset.course);
+   const targetId=item.dataset.course==='rv_math_aa_hl'?lastMathTrack:item.dataset.course;
+   activeCourse=allCourses.find(c=>c.id===targetId)??courses[0];
    save('mathprep-course',activeCourse.id);
    if(view==='practice'&&part)history.replaceState(null,'','#practice');
    archiveFilter.session='';archiveFilter.paper='';
    if(view==='papers')history.replaceState(null,'','#papers');
    render();
-   main.querySelector('[data-course="'+activeCourse.id+'"]')?.focus({preventScroll:true});
+   main.querySelector('[data-course="'+item.dataset.course+'"]')?.focus({preventScroll:true});
  });
  if(view==='checker')setupChecker();
  if(view==='papers'||view==='practice'&&id==='past'&&get('paper-results'))setupPapers();
@@ -934,7 +978,7 @@ if(themeBtn)themeBtn.onclick=()=>applyTheme(document.documentElement.dataset.the
 
 // Tactile Click Ripple on Buttons & Interactive Cards
 document.addEventListener('pointerdown',event=>{
-  const target=event.target.closest('.primary,.secondary,.rv-nav-link,.rv-theme-btn,.icon-button,.course,.rv-subject-card,.topic-card,.rv-dropdown-item');
+  const target=event.target.closest('.primary,.secondary,.rv-nav-link,.rv-theme-btn,.icon-button,.course,.rv-subject-card,.topic-card,.rv-dropdown-item,.sg-math-pill');
   if(!target||target.disabled)return;
   const rect=target.getBoundingClientRect();
   const size=Math.max(rect.width,rect.height);
@@ -947,28 +991,321 @@ document.addEventListener('pointerdown',event=>{
   setTimeout(()=>ripple.remove(),580);
 });
 
-// Cinematic Opening Scene (plays once per browser session)
-(function initOpeningIntro(){
+// 60 FPS Canvas Architectural Opening Scene: Equations -> Rising Pillars -> Building -> Doors Part Open
+function playArchitecturalIntro(force=false){
   const intro=get('sg-intro');
-  if(!intro)return;
+  const canvas=get('sg-intro-canvas');
+  if(!intro||!canvas)return;
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   let seen=false;
   try{seen=Boolean(sessionStorage.getItem('sg-intro-seen'));}catch{}
-  if(reduced||seen)return;
+  if(!force&&(reduced||seen))return;
+
   intro.hidden=false;
-  let closed=false;
-  const dismiss=()=>{
-    if(closed)return;
-    closed=true;
+  intro.classList.remove('sg-intro-exit');
+  const ctx=canvas.getContext('2d');
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  let W=window.innerWidth,H=window.innerHeight;
+  const resize=()=>{W=window.innerWidth;H=window.innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);};
+  resize();
+  window.addEventListener('resize',resize);
+
+  const equations=['∫ f(x) dx','e^(iπ)+1=0','sin²θ+cos²θ=1','ΔG=ΔH−TΔS','PV=nRT','F=ma','E=mc²','dy/dx','∑ uₙ','lim x→∞','a²+b²=c²','∇·E=ρ/ε₀'];
+  const stars=Array.from({length:70},()=>({x:Math.random(),y:Math.random()*0.68,r:Math.random()*1.6+0.4,p:Math.random()*Math.PI*2}));
+  const sparks=Array.from({length:48},(_,i)=>({col:i%6,y:Math.random(),speed:0.35+Math.random()*0.55,dx:(Math.random()-0.5)*28,r:Math.random()*2+1}));
+
+  const easeOut=t=>1-Math.pow(1-Math.max(0,Math.min(1,t)),3);
+  const easeInOut=t=>t<0.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+  const prog=(t,a,b)=>Math.max(0,Math.min(1,(t-a)/(b-a)));
+
+  const DURATION=3900;
+  let startTime=null;
+  let rafId=0;
+  let finished=false;
+
+  const cleanup=()=>{
+    if(finished)return;
+    finished=true;
+    cancelAnimationFrame(rafId);
+    window.removeEventListener('resize',resize);
     try{sessionStorage.setItem('sg-intro-seen','1');}catch{}
     intro.classList.add('sg-intro-exit');
-    setTimeout(()=>{intro.hidden=true;intro.classList.remove('sg-intro-exit');},660);
+    setTimeout(()=>{intro.hidden=true;intro.classList.remove('sg-intro-exit');},460);
   };
-  const timer=setTimeout(dismiss,2150);
-  get('sg-intro-skip')?.addEventListener('click',()=>{clearTimeout(timer);dismiss();});
-  intro.addEventListener('click',e=>{if(e.target===intro){clearTimeout(timer);dismiss();}});
-  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!closed){clearTimeout(timer);dismiss();}},{once:true});
-})();
+
+  const skipBtn=get('sg-intro-skip');
+  const onSkip=()=>cleanup();
+  const onKey=e=>{if(e.key==='Escape')cleanup();};
+  skipBtn?.addEventListener('click',onSkip,{once:true});
+  window.addEventListener('keydown',onKey,{once:true});
+
+  function drawScene(sideSign,splitOffset,t){
+    ctx.save();
+    // Clip to left or right parting door wing during opening phase
+    if(splitOffset>0.5){
+      ctx.beginPath();
+      if(sideSign<0)ctx.rect(0,0,W/2-splitOffset,H);
+      else ctx.rect(W/2+splitOffset,0,W/2-splitOffset,H);
+      ctx.clip();
+      ctx.translate(sideSign*splitOffset,0);
+    }
+
+    // 1. Deep architectural night-indigo sky
+    const bg=ctx.createLinearGradient(0,0,0,H);
+    bg.addColorStop(0,'#040714');
+    bg.addColorStop(0.55,'#0e1736');
+    bg.addColorStop(1,'#17113a');
+    ctx.fillStyle=bg;
+    ctx.fillRect(0,0,W,H);
+
+    // Ambient radial glow behind the temple
+    const glowAmt=easeOut(prog(t,0.12,0.72));
+    const aura=ctx.createRadialGradient(W/2,H*0.48,10,W/2,H*0.48,Math.min(W,H)*0.56);
+    aura.addColorStop(0,`rgba(99,102,241,${0.34*glowAmt})`);
+    aura.addColorStop(0.5,`rgba(56,189,248,${0.14*glowAmt})`);
+    aura.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=aura;
+    ctx.fillRect(0,0,W,H);
+
+    // Starfield
+    for(const s of stars){
+      const tw=0.35+0.65*Math.sin(t*8+s.p);
+      ctx.fillStyle=`rgba(199,210,254,${tw*0.6})`;
+      ctx.beginPath();
+      ctx.arc(s.x*W,s.y*H,s.r,0,Math.PI*2);
+      ctx.fill();
+    }
+
+    // Geometry coordinates for the Equation Temple
+    const bW=Math.min(W*0.74,760);
+    const bLeft=(W-bW)/2;
+    const baseY=H*0.74;
+    const colH=Math.min(H*0.36,270);
+    const topY=baseY-colH;
+    const beamH=Math.max(24,colH*0.12);
+    const roofH=Math.min(H*0.17,125);
+    const apexY=topY-beamH-roofH;
+    const colCount=6;
+    const colW=Math.max(18,bW*0.036);
+
+    // 2. Perspective floor grid sweeping in
+    const gridP=easeOut(prog(t,0.0,0.28));
+    if(gridP>0){
+      ctx.strokeStyle=`rgba(99,102,241,${0.22*gridP})`;
+      ctx.lineWidth=1;
+      for(let i=-6;i<=6;i++){
+        ctx.beginPath();
+        ctx.moveTo(W/2+i*bW*0.09,baseY);
+        ctx.lineTo(W/2+i*W*0.24,H);
+        ctx.stroke();
+      }
+      for(let r=1;r<=5;r++){
+        const y=baseY+(H-baseY)*Math.pow(r/5,1.5);
+        ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+      }
+    }
+
+    // 3. Three stepped stylobate base stairs
+    const stepP=easeOut(prog(t,0.03,0.26));
+    if(stepP>0){
+      for(let s=0;s<3;s++){
+        const sw=(bW+28+s*36)*stepP;
+        const sh=10;
+        const sy=baseY+s*sh;
+        const sx=(W-sw)/2;
+        const grad=ctx.createLinearGradient(sx,sy,sx+sw,sy);
+        grad.addColorStop(0,'rgba(56,189,248,0.18)');
+        grad.addColorStop(0.5,'rgba(129,140,248,0.45)');
+        grad.addColorStop(1,'rgba(56,189,248,0.18)');
+        ctx.fillStyle=grad;
+        ctx.fillRect(sx,sy,sw,sh-1);
+        ctx.strokeStyle='rgba(165,180,252,0.55)';
+        ctx.strokeRect(sx,sy,sw,sh-1);
+      }
+    }
+
+    // 4. Rising Equations transforming into 6 Luminous Fluted Pillars
+    for(let i=0;i<colCount;i++){
+      const delay=Math.abs(i-2.5)*0.035;
+      const p=easeOut(prog(t,0.06+delay,0.42+delay));
+      const cx=bLeft+bW*(0.08+(i/(colCount-1))*0.84);
+      const curH=colH*p;
+      if(curH<=1)continue;
+
+      // Rising glowing equation stream forming the pillar
+      const eqFade=1-prog(t,0.48,0.68)*0.45;
+      ctx.font=`600 ${Math.max(10,Math.round(colW*0.44))}px "DM Sans", monospace`;
+      ctx.textAlign='center';
+      const rows=7;
+      for(let r=0;r<rows;r++){
+        const ry=baseY-((r/rows)*curH)-((t*65)%22);
+        if(ry<baseY-curH||ry>baseY-6)continue;
+        ctx.fillStyle=`rgba(125,211,252,${0.85*eqFade})`;
+        ctx.fillText(equations[(i*3+r)%equations.length],cx,ry);
+      }
+
+      // Crystallized luminous pillar shaft
+      const shaftP=easeOut(prog(t,0.16+delay,0.50+delay));
+      if(shaftP>0){
+        const pGrad=ctx.createLinearGradient(cx-colW/2,0,cx+colW/2,0);
+        pGrad.addColorStop(0,`rgba(99,102,241,${0.12*shaftP})`);
+        pGrad.addColorStop(0.5,`rgba(199,210,254,${0.32*shaftP})`);
+        pGrad.addColorStop(1,`rgba(56,189,248,${0.15*shaftP})`);
+        ctx.fillStyle=pGrad;
+        ctx.fillRect(cx-colW/2,baseY-curH,colW,curH);
+
+        // Fluted architectural edge lines
+        ctx.strokeStyle=`rgba(165,180,252,${0.75*shaftP})`;
+        ctx.lineWidth=1.4;
+        ctx.strokeRect(cx-colW/2,baseY-curH,colW,curH);
+        ctx.strokeStyle=`rgba(255,255,255,${0.25*shaftP})`;
+        ctx.beginPath();
+        ctx.moveTo(cx-colW*0.18,baseY-curH);ctx.lineTo(cx-colW*0.18,baseY);
+        ctx.moveTo(cx+colW*0.18,baseY-curH);ctx.lineTo(cx+colW*0.18,baseY);
+        ctx.stroke();
+
+        // Capital & Base blocks
+        ctx.fillStyle=`rgba(199,210,254,${0.55*shaftP})`;
+        ctx.fillRect(cx-colW*0.72,baseY-curH-6,colW*1.44,7);
+        ctx.fillRect(cx-colW*0.72,baseY-6,colW*1.44,6);
+      }
+    }
+
+    // 5. Horizontal Entablature Beam (inscribed with glowing equations)
+    const beamP=easeOut(prog(t,0.36,0.58));
+    if(beamP>0){
+      const ew=(bW+24)*beamP;
+      const ex=(W-ew)/2;
+      const ey=topY-beamH;
+      const bGrad=ctx.createLinearGradient(ex,ey,ex+ew,ey+beamH);
+      bGrad.addColorStop(0,'rgba(37,99,235,0.28)');
+      bGrad.addColorStop(0.5,'rgba(129,140,248,0.48)');
+      bGrad.addColorStop(1,'rgba(6,182,212,0.28)');
+      ctx.fillStyle=bGrad;
+      ctx.fillRect(ex,ey,ew,beamH);
+      ctx.strokeStyle='rgba(199,210,254,0.85)';
+      ctx.lineWidth=1.5;
+      ctx.strokeRect(ex,ey,ew,beamH);
+
+      if(beamP>0.7){
+        ctx.fillStyle=`rgba(224,231,255,${(beamP-0.7)/0.3*0.85})`;
+        ctx.font='600 11px "DM Sans", monospace';
+        ctx.textAlign='center';
+        ctx.fillText('∑  ∫ f(x) dx   ·   e^(iπ) + 1 = 0   ·   ΔG = ΔH − TΔS   ·   E = mc²   ·   ∇·E = ρ/ε₀  ∑',W/2,ey+beamH*0.64);
+      }
+    }
+
+    // 6. Grand Triangular Classical Pediment + Inscribed Glowing Parabola Arch
+    const roofP=easeOut(prog(t,0.46,0.70));
+    if(roofP>0){
+      const rLeft=bLeft-22,rRight=bLeft+bW+22,rBase=topY-beamH;
+      const curApexXLeft=rLeft+(W/2-rLeft)*roofP;
+      const curApexYLeft=rBase+(apexY-rBase)*roofP;
+      const curApexXRight=rRight+(W/2-rRight)*roofP;
+      const curApexYRight=rBase+(apexY-rBase)*roofP;
+
+      if(roofP>0.85){
+        const fillA=(roofP-0.85)/0.15*0.24;
+        ctx.beginPath();
+        ctx.moveTo(rLeft,rBase);ctx.lineTo(W/2,apexY);ctx.lineTo(rRight,rBase);ctx.closePath();
+        ctx.fillStyle=`rgba(99,102,241,${fillA})`;
+        ctx.fill();
+      }
+      ctx.strokeStyle='#93c5fd';
+      ctx.lineWidth=2.4;
+      ctx.shadowColor='#60a5fa';
+      ctx.shadowBlur=16;
+      ctx.beginPath();
+      ctx.moveTo(rLeft,rBase);ctx.lineTo(curApexXLeft,curApexYLeft);
+      ctx.moveTo(rRight,rBase);ctx.lineTo(curApexXRight,curApexYRight);
+      ctx.stroke();
+
+      // Glowing parabola arch inside the pediment
+      if(roofP>0.55){
+        const archP=easeOut((roofP-0.55)/0.45);
+        ctx.strokeStyle=`rgba(251,191,36,${0.85*archP})`;
+        ctx.shadowColor='#fbbf24';
+        ctx.lineWidth=2;
+        ctx.beginPath();
+        const span=bW*0.36;
+        for(let k=0;k<=40*archP;k++){
+          const u=-1+(k/20);
+          const px=W/2+u*span;
+          const py=rBase-6-(1-u*u)*(roofH*0.56);
+          k===0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+        }
+        ctx.stroke();
+      }
+      ctx.shadowBlur=0;
+    }
+
+    // 7. Rising luminous sparks along pillars
+    for(const sp of sparks){
+      const cx=bLeft+bW*(0.08+(sp.col/(colCount-1))*0.84)+sp.dx;
+      const sy=baseY-((sp.y+t*sp.speed)%1)*(colH+roofH);
+      const a=Math.sin(((sp.y+t*sp.speed)%1)*Math.PI)*0.8*glowAmt;
+      ctx.fillStyle=`rgba(253,224,71,${a})`;
+      ctx.beginPath();ctx.arc(cx,sy,sp.r,0,Math.PI*2);ctx.fill();
+    }
+
+    // 8. ScholarGrid Facade Title Reveal inside the Temple
+    const titleP=easeOut(prog(t,0.56,0.74));
+    if(titleP>0){
+      const ty=topY+colH*0.48+(1-titleP)*16;
+      ctx.save();
+      ctx.globalAlpha=titleP;
+      ctx.textAlign='center';
+      ctx.shadowColor='rgba(99,102,241,0.85)';
+      ctx.shadowBlur=28;
+      ctx.fillStyle='#ffffff';
+      ctx.font=`800 ${Math.min(58,Math.max(32,W*0.052))}px Manrope, sans-serif`;
+      ctx.fillText('ScholarGrid',W/2,ty);
+      ctx.shadowBlur=0;
+      ctx.fillStyle='#bae6fd';
+      ctx.font='700 12px "DM Sans", sans-serif';
+      ctx.fillText('I B   D I P L O M A   S T U D Y   H U B',W/2,ty+28);
+      ctx.restore();
+    }
+
+    // Glowing gold/cyan door seam edge while parting open
+    if(splitOffset>0.5){
+      const edgeX=sideSign<0?W/2-splitOffset:W/2+splitOffset;
+      ctx.strokeStyle='rgba(125,211,252,0.85)';
+      ctx.lineWidth=3;
+      ctx.shadowColor='#38bdf8';
+      ctx.shadowBlur=22;
+      ctx.beginPath();ctx.moveTo(edgeX,0);ctx.lineTo(edgeX,H);ctx.stroke();
+      ctx.shadowBlur=0;
+    }
+    ctx.restore();
+  }
+
+  function frame(now){
+    if(finished)return;
+    if(!startTime)startTime=now;
+    const t=Math.min(1,(now-startTime)/DURATION);
+    ctx.clearRect(0,0,W,H);
+
+    // Phase 4 (0.78 -> 1.0): Temple parts open down the center like grand doors!
+    const openP=easeInOut(prog(t,0.78,1.0));
+    if(openP<=0){
+      drawScene(0,0,t);
+    }else{
+      const splitOffset=(W/2+12)*openP;
+      drawScene(-1,splitOffset,t);
+      drawScene(1,splitOffset,t);
+    }
+
+    if(t>=1){
+      cleanup();
+      return;
+    }
+    rafId=requestAnimationFrame(frame);
+  }
+  rafId=requestAnimationFrame(frame);
+}
+playArchitecturalIntro(false);
+get('sg-replay-intro')?.addEventListener('click',()=>playArchitecturalIntro(true));
 
 // Hidden VIS Student Auth (@student.vis.ac.at) — active when server sets REQUIRE_VIS_AUTH=true or previewed via #auth
 let authRequired=false;

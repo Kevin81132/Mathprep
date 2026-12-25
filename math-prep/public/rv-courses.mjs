@@ -2,7 +2,7 @@ export const rvCourses = [
   {
     id: 'rv_math_aa_hl',
     name: 'Math',
-    subtitle: 'Analysis & Approaches · 961 Qs',
+    subtitle: 'AA HL · AI HL · AA SL · AI SL',
     icon: 'function',
     accent: '#2563eb',
     tint: '#e0e7ff',

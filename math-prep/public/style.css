@@ -907,3 +907,68 @@ body {
 .sg-done-list summary { cursor: pointer; color: var(--muted); font-weight: 600; }
 .sg-done-list ul { list-style: none; padding: 8px 0 0; margin: 0; display: grid; gap: 6px; }
 .sg-done-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; background: var(--surface-alt); }
+
+/* Canvas Architectural Intro & Math Track Bar */
+#sg-intro-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.sg-intro {
+  background: transparent;
+}
+.sg-intro.sg-intro-exit {
+  opacity: 0;
+  transform: none;
+  filter: none;
+  transition: opacity 0.45s ease;
+}
+.sg-math-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 4px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.sg-math-label {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-right: 4px;
+}
+.sg-math-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.sg-math-pill:hover { border-color: var(--primary-bright); color: var(--primary-bright); transform: translateY(-1px); }
+.sg-math-pill.active { background: var(--primary-bright); color: #ffffff; border-color: var(--primary-bright); box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28); }
+.sg-footer-right { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sg-replay-btn {
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+  color: var(--primary-bright);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.sg-replay-btn:hover { border-color: var(--primary-bright); background: var(--primary-soft); }

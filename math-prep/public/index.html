@@ -20,30 +20,9 @@
     <span class="sg-orb sg-orb-4"></span>
   </div>
 
-  <!-- Cinematic Opening Scene -->
+  <!-- Cinematic Equation-Pillar Architectural Opening Scene -->
   <div id="sg-intro" class="sg-intro" role="presentation" hidden>
-    <div class="sg-intro-grid" aria-hidden="true"></div>
-    <div class="sg-intro-symbols" aria-hidden="true">
-      <span style="--x:14%;--y:22%;--d:0s">∑</span>
-      <span style="--x:84%;--y:19%;--d:0.25s">∫</span>
-      <span style="--x:20%;--y:78%;--d:0.15s">π</span>
-      <span style="--x:79%;--y:76%;--d:0.35s">Δ</span>
-      <span style="--x:50%;--y:14%;--d:0.2s">λ</span>
-      <span style="--x:88%;--y:48%;--d:0.3s">Ω</span>
-      <span style="--x:11%;--y:52%;--d:0.1s">∞</span>
-    </div>
-    <div class="sg-intro-center">
-      <div class="sg-intro-emblem">
-        <span class="sg-intro-ring"></span>
-        <span class="sg-intro-ring sg-intro-ring-2"></span>
-        <span class="sg-intro-mark">SG</span>
-      </div>
-      <div class="sg-intro-title-wrap">
-        <h1 class="sg-intro-title">ScholarGrid</h1>
-      </div>
-      <p class="sg-intro-sub">IB DIPLOMA STUDY HUB</p>
-      <div class="sg-intro-bar"><span></span></div>
-    </div>
+    <canvas id="sg-intro-canvas" aria-hidden="true"></canvas>
     <button type="button" class="sg-intro-skip" id="sg-intro-skip">Skip →</button>
   </div>
 
@@ -114,7 +93,7 @@
     <main id="main"></main>
     <footer>
       <span>ScholarGrid · IB Diploma Study Hub</span>
-      <span>6 Full Questionbanks · Daily Practice · Progress Tracking</span>
+      <span class="sg-footer-right">6 Subjects · Daily Practice · Progress Tracking <button type="button" class="sg-replay-btn" id="sg-replay-intro">✦ Replay intro</button></span>
     </footer>
   </div>
 
