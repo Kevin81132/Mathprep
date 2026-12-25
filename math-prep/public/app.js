@@ -4,7 +4,8 @@ import {pastPapers} from './archive-data.mjs';
 import {courses as baseCourses,topicsFor,questions,practiceQuestions,questionTypeKey} from './bank.mjs';
 import {rvCourses,ensureRvCourseLoaded,isRvCourseLoaded} from './rv-courses.mjs';
 
-const courses = [...rvCourses, ...baseCourses];
+const courses = [...rvCourses];
+let paperTrack = 'aahl';
 
 import {sources} from './curriculum.mjs';
 
@@ -67,10 +68,35 @@ function topicCards(){
  return cards(visibleTopics());
 }
 function dashboard(){
- return `<section class="hero"><canvas id="graph" aria-hidden="true"></canvas><div class="hero-content"><span class="eyebrow">${icon('graduation')} IB Diploma · Gold Questionbank</span><h1>Master your<br><span>IB Diploma exams.</span></h1><p>Practice all 6 Gold Questionbanks with Revision Village mark schemes, downloadable PDFs, and AI answer checking.</p><a class="primary" href="#practice">Browse Questionbanks ${icon('arrow')}</a></div></section>
- <section class="section"><div class="section-head"><div><h2>Choose your course</h2><p>All 6 paid Gold Questionbanks + MathPrep practice tracks.</p></div></div>${coursePicker()}</section>
- ${rvCourseBar()}
- <section class="section"><div class="section-head"><div><h2>Explore by topic</h2><p>${courseContext()}</p></div></div>${topicCards()}</section>
+ const subjectCards=courses.map(c=>{
+   const total=c.topics.reduce((s,t)=>s+t.count,0);
+   const done=[...completed].filter(id=>id.startsWith(c.id+'-')).length;
+   const unit=c.id==='rv_english_sl'?'case studies':'questions';
+   return `<article class="rv-subject-card ${c===activeCourse?'active':''}" style="${theme(c)}">
+     <div class="rv-subject-top">
+       <div class="rv-subject-meta"><span class="course-icon">${icon(c.icon)}</span><div><h3>${c.name}</h3><small>${total.toLocaleString()} ${unit} · ${done} done</small></div></div>
+       <span class="rv-gold-pill">GOLD</span>
+     </div>
+     <p class="muted">${c.subtitle}</p>
+     <div class="rv-subject-foot">
+       <button type="button" class="primary" data-open-course="${c.id}">Questionbank ${icon('arrow')}</button>
+       <a class="secondary" href="${c.pdf}" target="_blank" rel="noopener">PDF ↗</a>
+     </div>
+   </article>`;
+ }).join('');
+ return `<section class="rv-dash-hero">
+   <div>
+     <span class="rv-hero-badge">${icon('graduation')} IB DIPLOMA · GOLD MEMBERSHIP</span>
+     <h1>Welcome back, Kevin</h1>
+     <p>All 6 paid Revision Village Questionbanks, downloadable full PDFs, IB Past Papers, and AI Answer Checking in one place.</p>
+   </div>
+   <div class="rv-dash-actions">
+     <a class="primary" href="#practice">Open ${activeCourse.name} ${icon('arrow')}</a>
+     <a class="secondary" href="#checker">${icon('spark')} AI Answer Checker</a>
+   </div>
+ </section>
+ <section class="section"><div class="section-head"><div><h2>My Gold Courses</h2><p>Select any of your 6 IB Diploma subjects to open its Questionbank or download the full PDF.</p></div></div><div class="rv-subject-grid">${subjectCards}</div></section>
+ <section class="section"><div class="section-head"><div><h2>Explore ${activeCourse.name} by topic</h2><p>${courseContext()}</p></div><a class="rv-pdf-btn" href="${activeCourse.pdf}" target="_blank" rel="noopener">Download Full PDF ↗</a></div>${topicCards()}</section>
  <section class="checker-banner"><span class="course-icon" style="--accent:#2563eb">${icon('spark')}</span><div><h3>AI Answer Checker</h3><p>Type your working or upload a photo of your handwritten solution to get instant mark-scheme feedback.</p></div><a class="secondary" href="#checker">Answer checker ${icon('arrow')}</a></section>`;
 }
 function title(heading,description){return `<div class="page-title"><h1>${heading}</h1><p>${description}</p></div>`;}
@@ -225,9 +251,10 @@ function paperTitle(p){
  return `${p.session} · Paper ${p.paper}${p.zone?` · TZ${p.zone}`:''}`;
 }
 function papers(unit){
- return title('Past papers','Browse English-language papers by course, session and topic.')+coursePicker()+paperLibrary(unit,false);
+ const trackButtons=baseCourses.map(c=>`<button type="button" class="course ${c.id===paperTrack?'active':''}" style="${theme(c)}" data-paper-track="${c.id}"><span class="course-icon">${icon(c.icon)}</span><span><strong>${c.name}</strong><small>${c.subtitle}</small></span>${c.id===paperTrack?`<span class="tick">${icon('tick')}</span>`:''}</button>`).join('');
+ return title('Past papers','Browse IB Mathematics past papers by track, session, and topic.')+`<div class="courses">${trackButtons}</div>`+paperLibrary(unit,false);
 }
-const paperCourseId=()=>activeCourse.rv?'aahl':activeCourse.id;
+const paperCourseId=()=>paperTrack;
 function paperLibrary(unit,locked){
  const pCourse=paperCourseId();
  const pTopics=topicsFor(pCourse);
@@ -237,7 +264,7 @@ function paperLibrary(unit,locked){
  <div class="paper-filters"><label for="paper-topic" ${locked?'hidden':''}>Topic<select id="paper-topic" ${locked?'disabled':''}><option value="">All topics</option>${pTopics.filter(t=>!t.bankTopic).map(t=>`<option value="${t.number}" ${t.number===Number(unit)?'selected':''}>${t.number}. ${t.name}</option>`).join('')}<option value="unclassified" ${unit==='unclassified'?'selected':''}>Unclassified questions</option></select></label>
  <label for="paper-session">Session<select id="paper-session"><option value="">All sessions</option>${sessions.map(s=>`<option ${s===archiveFilter.session?'selected':''}>${escapeText(s)}</option>`).join('')}</select></label>
  <label for="paper-number">Paper<select id="paper-number"><option value="">All papers</option>${[1,2,3].map(n=>`<option value="${n}" ${String(n)===archiveFilter.paper?'selected':''}>Paper ${n}</option>`).join('')}</select></label></div>
- <p class="muted paper-note">Choose a question to see its original layout or a checked text rewrite. Files without a question index appear under All topics.</p>
+ <p class="muted paper-note">Choose a question to view its extracted text, source PDF, or markscheme.</p>
  <div id="paper-results"></div>
  <a class="text-link muted" href="${archiveSources[pCourse.slice(0,2)]}" target="_blank" rel="noopener">Browse the source archive ↗</a></section>`;
 }
@@ -282,16 +309,15 @@ function paperQuestionBody(entry){
  const hasPage=question.p>=1&&question.p<=paper.pages;
  const slug=paper.url.split('/').at(-1);
  const source=paperQuestionUrl(paper,question);
- const transcript=text?`<p class="paper-transcript">${escapeText(text.text)}</p>`:'';
+ const transcript=text?`<div class="panel" style="margin-top:10px;padding:14px"><p class="paper-transcript" style="margin:0">${escapeText(text.text)}</p></div>`:'';
  return `<p class="paper-attribution">${escapeText(paperTitle(paper))} · Question ${question.n} · ${question.m} marks</p>
- ${rewritten?transcript:''}
- ${hasPage?`<details class="paper-page" data-paper-slug="${slug}" data-page="${question.p}" data-page-count="${paper.pages}" ${rewritten?'':'open'}>
- <summary>Original paper page</summary>
+ ${transcript}
+ ${hasPage?`<details class="paper-page" data-paper-slug="${slug}" data-page="${question.p}" data-page-count="${paper.pages}">
+ <summary>Original paper page (PDF preview)</summary>
  <div class="paper-page-controls"><button class="secondary" type="button" data-page-step="-1">Previous page</button><span class="muted" data-page-status role="status"></span><button class="secondary" type="button" data-page-step="1">Next page</button></div>
  <img class="paper-page-image" alt="Original source paper page with the question’s notation and layout">
- <p class="muted" data-page-error hidden>Could not load this paper page. Open the source PDF below or <button type="button" class="secondary" data-retry-paper>Try again</button>.</p></details>`:''}
- ${!rewritten&&text?`<details class="solution"><summary>Read extracted text</summary><p class="muted">Check the paper page for exact mathematical notation and layout.</p>${transcript}</details>`:''}
- ${!rewritten&&!hasPage?'<p class="muted">Open the source PDF to read the question.</p>':''}
+ <p class="muted" data-page-error hidden>PDF preview unavailable (external archive unreachable). Use the extracted question above or <button type="button" class="secondary" data-retry-paper>Try again</button>.</p></details>`:''}
+ ${!text&&!hasPage?'<p class="muted">Open the source PDF to read the question.</p>':''}
  <div class="actions"><a class="secondary" href="${source}" target="_blank" rel="noopener">Open source PDF ↗</a>
  ${paper.markscheme?`<a class="secondary" href="${paper.markscheme}" target="_blank" rel="noopener">Markscheme ↗</a>`:''}</div>`;
 }
@@ -437,10 +463,11 @@ function nextDaily(course,source){
  const key=`${course.id}/${source}`;
  let queue=dailyQueues.get(key);
  if(!queue?.length){
+   const pastCourse=course.id==='rv_math_aa_hl'?'aahl':course.id;
    queue=source==='original'
-     ? practiceQuestions.filter(q=>q.course===course.id&&!q.challenge&&(course.id!=='aahl'||q.bankCode))
+     ? practiceQuestions.filter(q=>q.course===course.id)
      : [...new Map([...paperQuestions.values()]
-         .filter(q=>q.paper.course===course.id&&q.text?.daily)
+         .filter(q=>q.paper.course===pastCourse&&q.text?.daily)
          .map(q=>[q.text.text.replace(/\s+/g,' '),q])).values()];
    for(let i=queue.length-1;i>0;i--){
       const j=Math.floor(Math.random()*(i+1));
@@ -479,11 +506,12 @@ function shuffled(items){
 
 function tenQuestionPool(source,level){
  const original=source==='past'?[]:practiceQuestions
-   .filter(q=>q.course===activeCourse.id&&(activeCourse.id!=='aahl'||q.bankCode))
+   .filter(q=>q.course===activeCourse.id)
    .filter(q=>level==='all'||difficultyOf(q)===level)
    .map(item=>({kind:'original',item,marks:item.marks,level:difficultyOf(item)}));
+ const pastCourse=activeCourse.id==='rv_math_aa_hl'?'aahl':activeCourse.id;
  const past=source==='original'?[]:[...new Map([...paperQuestions.values()]
-   .filter(q=>q.paper.course===activeCourse.id&&q.text?.daily&&q.paper.markscheme&&q.question.m>0)
+   .filter(q=>q.paper.course===pastCourse&&q.text?.daily&&q.paper.markscheme&&q.question.m>0)
    .map(q=>[q.text.text.replace(/\s+/g,' '),q])).values()]
    .map(item=>({kind:'past',item,marks:Number(item.question.m),
      level:item.question.m<=4?'Easy':item.question.m<=8?'Medium':'Hard'}))
@@ -636,6 +664,10 @@ function setupTenQuestions(route='practice-set'){
 }
 
 function daily(part,id){
+ if(activeCourse.rv&&!isRvCourseLoaded(activeCourse.id)){
+   ensureRvCourseLoaded(activeCourse.id,questions,practiceQuestions).then(()=>render());
+   return title('Daily Practice',activeCourse.name)+coursePicker()+`<div class="panel rv-loading">Loading ${escapeText(activeCourse.name)} questions…</div>`;
+ }
  const modes=`<nav class="practice-switch daily-modes" aria-label="Daily Practice mode">
  <a href="#daily" class="${part==='ten'?'':'active'}">One question at a time</a>
  <a href="#daily/ten" class="${part==='ten'?'active':''}">10-question set</a></nav>`;
@@ -683,10 +715,12 @@ function setupDaily(){
  if(get('daily-skip'))get('daily-skip').onclick=()=>advance(false,'daily-skip');
 }
 function progress(){
- const completedTypes=new Set(questions.filter(q=>completed.has(q.id)).map(questionTypeKey));
  return title('My progress','Track the questions you’ve marked complete on this device.')+coursePicker()+`<section class="panel"><h2>${activeCourse.name} progress</h2>${visibleTopics().map(t=>{
-   const list=forTopic(t.number);const done=list.filter(q=>completedTypes.has(questionTypeKey(q))).length;
-   return `<div class="progress-row"><a href="#practice/${t.number}" class="text-link">${t.name}</a><progress aria-label="${t.name}" value="${done}" max="${list.length}"></progress><span class="muted">${done}/${list.length}</span></div>`;
+   const total=activeCourse.rv?t.count:forTopic(t.number).length;
+   const done=activeCourse.rv
+     ?[...completed].filter(id=>id.startsWith(`${activeCourse.id}-t${t.number}-`)).length
+     :forTopic(t.number).filter(q=>completed.has(q.id)).length;
+   return `<div class="progress-row"><a href="#practice/${t.number}" class="text-link">${t.name}</a><progress aria-label="${t.name}" value="${done}" max="${Math.max(1,total)}"></progress><span class="muted">${done}/${total}</span></div>`;
  }).join('')}</section>`;
 }
 function checker(id){
@@ -801,10 +835,33 @@ function render(){
    }
  }
  get('nav').innerHTML=navItems.filter(([key])=>key!=='practice').map(([key,label,symbol])=>`<a href="#${key}" ${key===view?'class="active" aria-current="page"':''}>${icon(symbol)}${label}</a>`).join('');
- get('crumb').textContent=navItems.find(item=>item[0]===view)?.[1]??'10-question practice';
+ document.querySelectorAll('[data-top]').forEach(a=>a.classList.toggle('active',a.dataset.top===view||(view==='practice-set'&&a.dataset.top==='daily')));
+ const subMenu=get('rv-subjects-menu');
+ if(subMenu){
+   subMenu.innerHTML=courses.map(c=>`<button type="button" class="rv-dropdown-item ${c===activeCourse?'active':''}" data-pick-subject="${c.id}"><span>${c.name}</span><small>${c.topics.reduce((s,t)=>s+t.count,0)} Qs</small></button>`).join('');
+   subMenu.querySelectorAll('[data-pick-subject]').forEach(btn=>btn.onclick=()=>{
+     activeCourse=courses.find(c=>c.id===btn.dataset.pickSubject);
+     save('mathprep-course',activeCourse.id);
+     subMenu.hidden=true;
+     get('rv-subjects-btn')?.setAttribute('aria-expanded','false');
+     location.hash='#practice';
+     render();
+   });
+ }
  main.innerHTML=({dashboard,'practice-set':()=>title('10-question practice',activeCourse.name)+
    (part==='setup'?'':'<p class="daily-modes"><a class="text-link" href="#practice-set/setup">Set options</a></p>')+
    tenQuestionView(part==='setup'),practice:()=>practice(Number(part),id),papers:()=>papers(part),daily:()=>daily(part,id),checker:()=>checker(part),progress})[view]();
+ main.querySelectorAll('[data-open-course]').forEach(btn=>btn.onclick=()=>{
+   activeCourse=courses.find(c=>c.id===btn.dataset.openCourse);
+   save('mathprep-course',activeCourse.id);
+   location.hash='#practice';
+ });
+ main.querySelectorAll('[data-paper-track]').forEach(btn=>btn.onclick=()=>{
+   paperTrack=btn.dataset.paperTrack;
+   archiveFilter.session='';archiveFilter.paper='';
+   history.replaceState(null,'','#papers');
+   render();
+ });
  main.querySelectorAll('[data-course]').forEach(item=>item.onclick=()=>{
    activeCourse=courses.find(c=>c.id===item.dataset.course);
    save('mathprep-course',activeCourse.id);
@@ -818,15 +875,26 @@ function render(){
  if(view==='papers'||view==='practice'&&id==='past'&&get('paper-results'))setupPapers();
  if(view==='daily'){if(part==='ten')setupTenQuestions('daily/ten');else setupDaily();setupPaperPages(main);}
  if(view==='practice-set'){setupTenQuestions();setupPaperPages(main);}
- if(view==='dashboard')drawGraph();
  if(view==='practice')setupPractice(Number(part));
 }
-window.addEventListener('resize',drawGraph);
-window.addEventListener('hashchange',()=>{document.querySelector('.sidebar').classList.remove('open');get('menu').setAttribute('aria-expanded','false');render();window.scrollTo(0,0);});
+window.addEventListener('hashchange',()=>{const dr=get('rv-mobile-drawer');if(dr)dr.hidden=true;get('menu').setAttribute('aria-expanded','false');render();window.scrollTo(0,0);});
 get('menu').setAttribute('aria-expanded','false');
-get('menu').onclick=()=>get('menu').setAttribute('aria-expanded',document.querySelector('.sidebar').classList.toggle('open'));
+get('menu').onclick=()=>{const dr=get('rv-mobile-drawer');if(!dr)return;dr.hidden=!dr.hidden;get('menu').setAttribute('aria-expanded',String(!dr.hidden));};
 get('help').onclick=()=>get('guide').showModal();
 get('close').onclick=()=>get('guide').close();
 get('paper-viewer').addEventListener('close',()=>get('paper-viewer-content').replaceChildren());
+const subBtn=get('rv-subjects-btn'),subMenuEl=get('rv-subjects-menu');
+if(subBtn&&subMenuEl){
+  subBtn.onclick=e=>{e.stopPropagation();subMenuEl.hidden=!subMenuEl.hidden;subBtn.setAttribute('aria-expanded',String(!subMenuEl.hidden));};
+  document.addEventListener('click',e=>{if(!e.target.closest('#rv-subjects-wrap')){subMenuEl.hidden=true;subBtn.setAttribute('aria-expanded','false');}});
+}
+const themeBtn=get('theme-toggle');
+function applyTheme(mode){
+  document.documentElement.dataset.theme=mode;
+  try{localStorage.setItem('rv-theme',mode);}catch{}
+  if(themeBtn)themeBtn.textContent=mode==='dark'?'☀️':'🌙';
+}
+applyTheme(localStorage.getItem('rv-theme')==='dark'?'dark':'light');
+if(themeBtn)themeBtn.onclick=()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 
 render();

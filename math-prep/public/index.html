@@ -3,55 +3,73 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f8f9fd">
-  <title>RevisionVillage — IB Diploma Questionbank & AI Checker</title>
+  <meta name="theme-color" content="#ffffff">
+  <title>revisionvillage — IB Diploma Gold Study Hub</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <aside class="sidebar">
-    <a class="brand" href="#dashboard">
-      <span class="logo rv-logo">RV</span>
-      <span>RevisionVillage<small>IB DIPLOMA · GOLD <span class="rv-gold-pill">GOLD</span></small></span>
-    </a>
-    <div class="nav-label">WORKSPACE</div>
-    <nav id="nav"></nav>
-    <div class="side-bottom">
-      <span class="side-icon" data-icon="graduation"></span>
-      <div><strong>IB Diploma Programme</strong><small>6 Full Gold Questionbanks</small></div>
-    </div>
-  </aside>
-  <div class="shell">
-    <header>
+  <header class="rv-topbar">
+    <div class="rv-topbar-left">
       <button class="menu icon-button" id="menu" aria-label="Toggle navigation" data-icon="menu"></button>
-      <div class="crumb"><span data-icon="home"></span><span>Workspace</span><span class="slash">/</span><strong id="crumb">Dashboard</strong></div>
-      <div class="header-right">
-        <span class="rv-gold-badge">GOLD ACCESS</span>
-        <button class="header-action" id="help"><span data-icon="circle"></span> Help guide</button>
-        <span class="avatar" aria-label="Student">K</span>
-      </div>
-    </header>
-    <main id="main"></main>
-    <footer><span>RevisionVillage Study Hub · IB Diploma Programme</span><span>All 6 Gold Questionbanks + AI Answer Checker</span></footer>
+      <a class="rv-brand" href="#dashboard">
+        <span class="rv-brand-mark">RV</span>
+        <span class="rv-brand-text">revisionvillage</span>
+      </a>
+      <span class="rv-divider" aria-hidden="true"></span>
+      <span class="rv-ib-pill">IB</span>
+      <nav class="rv-topnav" id="rv-topnav" aria-label="Primary navigation">
+        <div class="rv-dropdown" id="rv-subjects-wrap">
+          <button type="button" class="rv-nav-link" id="rv-subjects-btn" aria-expanded="false">Subjects <span class="rv-caret">▾</span></button>
+          <div class="rv-dropdown-menu" id="rv-subjects-menu" hidden></div>
+        </div>
+        <a class="rv-nav-link" href="#practice" data-top="practice">Questionbanks</a>
+        <a class="rv-nav-link" href="#papers" data-top="papers">Past Papers</a>
+        <a class="rv-nav-link" href="#daily" data-top="daily">Daily Practice <span class="rv-new-badge">New</span></a>
+        <a class="rv-nav-link" href="#checker" data-top="checker">AI Checker</a>
+        <a class="rv-nav-link" href="#progress" data-top="progress">My Progress</a>
+      </nav>
+    </div>
+    <div class="rv-topbar-right">
+      <span class="rv-greeting">Hi, <strong>Kevin</strong></span>
+      <span class="rv-gold-chip" title="Gold Membership Active"><span data-icon="graduation"></span><small>GOLD</small></span>
+      <button type="button" class="rv-theme-btn" id="theme-toggle" aria-label="Toggle Light/Dark theme" title="Switch Light / Dark mode">🌙</button>
+      <button type="button" class="icon-button" id="help" aria-label="Help guide" title="Help guide"><span data-icon="circle"></span></button>
+    </div>
+  </header>
+
+  <div class="rv-mobile-drawer" id="rv-mobile-drawer" hidden>
+    <nav id="nav"></nav>
   </div>
+
+  <div class="shell">
+    <main id="main"></main>
+    <footer>
+      <span>revisionvillage · IB Diploma Gold Study Hub</span>
+      <span>6 Full Questionbanks · Past Papers · AI Answer Checker</span>
+    </footer>
+  </div>
+
   <dialog id="guide">
     <div class="dialog-top"><h2>How to use RevisionVillage Study Hub</h2><button class="icon-button" id="close" aria-label="Close">✕</button></div>
     <ol>
-      <li>Choose any of your 6 paid IB Gold courses (Math AA HL, Chemistry HL, Physics HL, Economics HL, Business HL, English Lang &amp; Lit SL).</li>
-      <li>Open a topic to browse every question, or download the full Questionbank PDF directly.</li>
-      <li>Click <strong>Mark Scheme</strong> to open the split-pane worked solution, or click <strong>Check my answer</strong> to submit typed steps or a photo for AI grading.</li>
-      <li>Use <strong>My progress</strong> to track completed questions on this device.</li>
+      <li>Choose any of your 6 paid IB Gold courses from the Dashboard or <strong>Subjects ▾</strong> menu.</li>
+      <li>Open a topic to browse every question, or click <strong>Download Full PDF</strong> for the offline Questionbank PDF.</li>
+      <li>Click <strong>Mark Scheme (Split)</strong> for side-by-side worked solutions, or <strong>Check my answer</strong> for AI grading.</li>
+      <li>Use <strong>My Progress</strong> to track completed questions on this device.</li>
     </ol>
     <p>AI feedback uses OpenAI Vision &amp; text grading against the official mark scheme when <code>OPENAI_API_KEY</code> is configured.</p>
     <p><a class="text-link" href="/ai-setup" target="_blank" rel="noopener">AI setup guide ↗</a></p>
   </dialog>
+
   <dialog id="paper-viewer" aria-labelledby="paper-viewer-title">
     <div class="dialog-top"><h2 id="paper-viewer-title">Past-paper question</h2><form method="dialog"><button class="icon-button" aria-label="Close paper">✕</button></form></div>
     <div id="paper-viewer-content"></div>
   </dialog>
+
   <dialog id="rv-ms-modal" class="rv-ms-modal" aria-labelledby="rv-ms-title">
     <div class="dialog-top rv-ms-top">
       <div><h2 id="rv-ms-title">Question &amp; Mark Scheme</h2><p class="muted" id="rv-ms-subtitle"></p></div>
@@ -62,6 +80,7 @@
       <div class="rv-ms-pane rv-ms-right"><h3>Mark Scheme</h3><div id="rv-ms-answer"></div></div>
     </div>
   </dialog>
+
   <script type="module" src="/app.js"></script>
 </body>
 </html>

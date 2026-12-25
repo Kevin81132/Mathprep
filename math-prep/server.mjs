@@ -167,7 +167,7 @@ async function loadPaperPdf(slug,paper){
 
  const url=new URL(paper.pdf);
  if(url.origin!=='https://dl.ibdocs.re'||!url.pathname.startsWith('/p/'))throw fail(404,'Source PDF not found.');
- const upstream=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)});
+ const upstream=await fetch(url,{redirect:'follow',headers:{'User-Agent':'Mozilla/5.0 (compatible; MathPrep/1.0)'},signal:AbortSignal.timeout(15000)});
  if(!upstream.ok||!upstream.body||Number(upstream.headers.get('content-length'))>maxPaperBytes){
    await upstream.body?.cancel();
    throw fail(502,'The source archive could not provide this PDF. Try the source PDF link.');
