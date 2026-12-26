@@ -1697,6 +1697,7 @@ async function playArchitecturalIntro(force=false){
   intro.classList.remove('sg-intro-exit');
 
   let finished=false;
+  let abortedBeforeLoad=false;
   const finish=()=>{
     if(finished)return;
     finished=true;
@@ -1706,16 +1707,28 @@ async function playArchitecturalIntro(force=false){
     intro.classList.remove('sg-intro-exit');
     document.documentElement.classList.remove('sg-intro-active');
     document.body.classList.remove('sg-intro-active');
+    window.removeEventListener('keydown',onKey);
   };
+  const onSkip=()=>{
+    if(finished)return;
+    abortedBeforeLoad=true;
+    if(activeIntroHandle?.skip){
+      activeIntroHandle.skip();
+      setTimeout(finish,520);
+    }else{
+      finish();
+    }
+  };
+  const onKey=e=>{if(e.key==='Escape')onSkip();};
+  const skipBtn=get('sg-intro-skip');
+  if(skipBtn)skipBtn.onclick=onSkip;
+  window.addEventListener('keydown',onKey);
 
   try{
     const {playIntro3D}=await import('/intro3d.mjs?v=4');
+    if(abortedBeforeLoad||finished){finish();return;}
     const handle=playIntro3D({container:intro,onComplete:finish});
     activeIntroHandle=handle;
-    const onSkip=()=>{if(!finished&&handle?.skip)handle.skip();else finish();};
-    const onKey=e=>{if(e.key==='Escape')onSkip();};
-    get('sg-intro-skip')?.addEventListener('click',onSkip,{once:true});
-    window.addEventListener('keydown',onKey,{once:true});
   }catch(err){
     console.warn('[ScholarGrid] 3D intro fallback:',err);
     finish();

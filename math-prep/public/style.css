@@ -763,8 +763,9 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 .sg-intro-skip {
-  position: absolute;
-  z-index: 20;
+  position: fixed;
+  z-index: 2147483647 !important;
+  pointer-events: auto !important;
   bottom: 24px;
   right: 28px;
   background: rgba(255, 255, 255, 0.1);
