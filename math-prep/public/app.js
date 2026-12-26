@@ -3,6 +3,7 @@ import {paperQuestions,paperQuestionId,paperQuestionUrl} from './paper-questions
 import {pastPapers} from './archive-data.mjs';
 import {courses as baseCourses,topicsFor,questions,practiceQuestions,questionTypeKey} from './bank.mjs';
 import {rvCourses,ensureRvCourseLoaded,isRvCourseLoaded} from './rv-courses.mjs';
+import {rvSubtopicsByCourse} from './rv-subtopics.mjs';
 
 const courses = [...rvCourses];
 const allCourses = [...rvCourses, ...baseCourses];
@@ -54,7 +55,79 @@ const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fa
 let activeCourse=allCourses.find(c=>c.id===read('mathprep-course','rv_math_aa_hl'))??courses[0];
 if(isMathCourse(activeCourse))lastMathTrack=activeCourse.id;
 const completed=new Set(read('mathprep-completed',[]));
+const completedMeta=read('sg-completed-meta',{});
 const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{/* Keep the current session usable. */}};
+function setCompleted(id,isDone,qObj){
+ if(isDone){
+   completed.add(id);
+   const q=qObj||questions.find(item=>item.id===id);
+   if(q)completedMeta[id]=`${q.course}|${q.topic}|${q.subtopic||1}`;
+ }else{
+   completed.delete(id);
+   delete completedMeta[id];
+ }
+ save('mathprep-completed',[...completed]);
+ save('sg-completed-meta',completedMeta);
+}
+function topicCompletedCount(courseId,topicNum){
+ if(courseId.startsWith('rv_')){
+   return [...completed].filter(id=>id.startsWith(`${courseId}-t${topicNum}-`)).length;
+ }
+ return practiceQuestions.filter(q=>q.course===courseId&&q.topic===topicNum&&completed.has(q.id)).length;
+}
+function subtopicCompletedCount(courseId,topicNum,subNum){
+ if(courseId.startsWith('rv_')){
+   const loadedMatches=practiceQuestions.filter(q=>q.course===courseId&&q.topic===topicNum&&q.subtopic===subNum);
+   if(loadedMatches.length){
+     return loadedMatches.filter(q=>completed.has(q.id)).length;
+   }
+   const key=`${courseId}|${topicNum}|${subNum}`;
+   return [...completed].filter(id=>completedMeta[id]===key).length;
+ }
+ return practiceQuestions.filter(q=>q.course===courseId&&q.topic===topicNum&&q.subtopic===subNum&&completed.has(q.id)).length;
+}
+function subtopicsForTopic(course,topic){
+ if(course.rv){
+   const meta=(rvSubtopicsByCourse[course.id]||[]).find(t=>t.number===topic.number);
+   return meta?.subtopics||[];
+ }
+ return (topic.sections||[]).map((s,i)=>({
+   number:i+1,
+   name:s.name,
+   description:s.code?`Section ${s.code} · ${s.name}`:s.name,
+   count:forTopic(topic.number,course).filter(q=>q.subtopic===i+1).length,
+   unavailable:s.unavailable,
+ })).filter(s=>!s.unavailable&&s.count>0);
+}
+function subtopicGridView(){
+ const unitWord=activeCourse.id==='rv_english_sl'?'case studies':'questions';
+ return visibleTopics().map(t=>{
+   const totalTopic=activeCourse.rv?t.count:forTopic(t.number).length;
+   const doneTopic=topicCompletedCount(activeCourse.id,t.number);
+   const pctTopic=totalTopic?Math.round((doneTopic/totalTopic)*100):0;
+   const allCard=`<article class="rv-sub-card">
+     <h3>Topic ${t.number} All</h3>
+     <p class="rv-sub-desc">All ${totalTopic} ${unitWord} in ${escapeText(t.name)}</p>
+     <div class="rv-sub-progress"><div class="rv-sub-track"><div class="rv-sub-fill" style="width:${pctTopic}%"></div></div><span class="rv-sub-pct">${pctTopic}%</span></div>
+     <a class="rv-open-study-btn" href="#practice/${t.number}">Open Study</a>
+   </article>`;
+   const subs=subtopicsForTopic(activeCourse,t);
+   const subCards=subs.filter(s=>s.count>0).map(s=>{
+     const doneSub=subtopicCompletedCount(activeCourse.id,t.number,s.number);
+     const pctSub=s.count?Math.round((doneSub/s.count)*100):0;
+     return `<article class="rv-sub-card">
+       <h3>${escapeText(s.name)}</h3>
+       <p class="rv-sub-desc">${escapeText(s.description||`${s.count} ${unitWord}`)}</p>
+       <div class="rv-sub-progress"><div class="rv-sub-track"><div class="rv-sub-fill" style="width:${pctSub}%"></div></div><span class="rv-sub-pct">${pctSub}%</span></div>
+       <a class="rv-open-study-btn" href="#practice/${t.number}/sub-${s.number}">Open Study</a>
+     </article>`;
+   }).join('');
+   return `<section class="rv-topic-group">
+     <div class="rv-topic-group-head"><h2>Topic ${t.number}: ${escapeText(t.name)}</h2><span class="muted">${doneTopic}/${totalTopic} completed (${pctTopic}%)</span></div>
+     <div class="rv-sub-grid">${allCard}${subCards}</div>
+   </section>`;
+ }).join('');
+}
 const topics=()=>activeCourse.rv?activeCourse.topics:topicsFor(activeCourse.id);
 const visibleTopics=()=>topics().filter(t=>activeCourse.id!=='aahl'||t.bankTopic);
 const unitLabel=()=>activeCourse.id==='aahl'?'Chapter':'Topic';
@@ -137,24 +210,33 @@ function questionCard(question, label, title, section) {
 
 function practice(unit,id) {
  const topic=topics().find(item=>item.number===unit);
- if(!topic)return title('Topic practice',courseContext())+coursePicker()+rvCourseBar()+`<section class="section">${topicCards()}</section>${activeCourse.rv?'':curriculumSources()}`;
- const back='<a class="text-link back" href="#practice">← All topics</a>';
+ if(!topic)return title('Questionbank',courseContext())+coursePicker()+rvCourseBar()+subtopicGridView()+(activeCourse.rv?'':curriculumSources());
+ const back='<a class="text-link back" href="#practice">← All topics &amp; subtopics</a>';
  if(activeCourse.rv&&!isRvCourseLoaded(activeCourse.id)){
    ensureRvCourseLoaded(activeCourse.id,questions,practiceQuestions).then(()=>render());
    return back+title(topic.name,activeCourse.name)+rvCourseBar()+`<div class="panel rv-loading">Loading ${escapeText(activeCourse.name)} Questionbank…</div>`;
  }
  if(id==='past'&&!topic.bankTopic)return back+title(topic.name,activeCourse.name)+coursePicker()+paperLibrary(unit,true);
  const available=forTopic(unit);
- const linked=questions.find(item=>item.id===id&&item.course===activeCourse.id&&item.topic===unit);
+ const isSubLink=typeof id==='string'&&id.startsWith('sub-');
+ const subLinkNum=isSubLink?id.slice(4):null;
+ const linked=!isSubLink?questions.find(item=>item.id===id&&item.course===activeCourse.id&&item.topic===unit):null;
  const key=activeCourse.id+'/'+unit;
  const filters=practicePreferences.get(key)??{section:'all',type:'all',levels:new Set(),view:'all',page:0};
  if(filters.link!==id){
    filters.link=id;
-   if(linked) {
+   if(isSubLink){
+     filters.section=subLinkNum;
+     filters.type='all';
+     filters.view='all';
+     filters.levels.clear();
+   }else if(linked) {
      filters.section=String(linked.subtopic);
      filters.type='all';
      filters.view='all';
      filters.levels.clear();
+   }else{
+     filters.section='all';
    }
    filters.page=0;
  }
@@ -175,10 +257,10 @@ function practice(unit,id) {
  const pages=Math.max(1,Math.ceil(matches.length/questionPageSize));
  filters.page=Math.min(filters.page,pages-1);
  const first=filters.page*questionPageSize;
- const tSections=topic.sections??[];
- const sectionOptions=tSections.map((section,i)=>`<option value="${i+1}" ${filters.section===String(i+1)?'selected':''} ${section.unavailable?'disabled':''}>${escapeText(section.code??`${unit}.${i+1}`)} · ${escapeText(section.name)}${section.unavailable?' (HL only)':''}</option>`).join('');
+ const tSections=activeCourse.rv?subtopicsForTopic(activeCourse,topic):(topic.sections??[]);
+ const sectionOptions=tSections.map((section,i)=>`<option value="${section.number??(i+1)}" ${filters.section===String(section.number??(i+1))?'selected':''} ${section.unavailable?'disabled':''}>${escapeText(section.code?`${section.code} · `:``)}${escapeText(section.name)}${section.count?` (${section.count})`:''}${section.unavailable?' (HL only)':''}</option>`).join('');
  const filterBar=`<form class="study-filters" id="study-filters" aria-label="Filter practice questions">
-  ${tSections.length?`<label>Subsection<select name="section"><option value="all">All subsections</option>${sectionOptions}
+  ${tSections.length?`<label>Subtopic<select name="section"><option value="all">All subtopics</option>${sectionOptions}
   ${hasUltraSection?`<option value="0" ${filters.section==='0'?'selected':''}>Ultra Challenge</option>`:''}</select></label>`:''}
   ${topic.bankTopic?`<label>Question type<select name="type"><option value="all">All questions</option><option value="original" ${filters.type==='original'?'selected':''}>Original practice</option><option value="pdf" ${filters.type==='pdf'?'selected':''}>Challenge bank</option></select></label>`:''}
   <fieldset><legend>Difficulty</legend><div class="study-segments">${(activeCourse.rv?['Easy','Medium','Hard']:['Easy','Medium','Hard','Ultra']).map(level=>`<label><input type="checkbox" name="level" value="${level}" ${filters.levels.has(level)?'checked':''}>${level}</label>`).join('')}</div></fieldset>
@@ -186,7 +268,8 @@ function practice(unit,id) {
  </form>`;
  const cards=matches.slice(first,first+questionPageSize).map((question,index)=>{
    if(question.course?.startsWith('rv_')){
-     return questionCard(question,`Question ${question.number ?? (first+index+1)}`,'',question.topicName??topic.name);
+     const secLabel=question.subtopicName?`${question.topicName??topic.name} · ${question.subtopicName}`:(question.topicName??topic.name);
+     return questionCard(question,`Question ${question.number ?? (first+index+1)}`,'',secLabel);
    }
    const pdf=question.id.startsWith('aa-hl-');
    const section=tSections[question.subtopic-1];
@@ -194,7 +277,9 @@ function practice(unit,id) {
    return questionCard(question,`Question ${first+index+1}`,pdf||question.id.startsWith('aasl-shared-aa-hl-mp-')?'':question.title,name);
  }).join('');
  const pagination=pages>1?`<nav class="study-pages" aria-label="Question pages"><button class="secondary" type="button" data-practice-page="-1" ${filters.page===0?'disabled':''}>Previous</button><span>Page ${filters.page+1} of ${pages}</span><button class="secondary" type="button" data-practice-page="1" ${filters.page===pages-1?'disabled':''}>Next</button></nav>`:'';
- return back+title(topic.name,`${activeCourse.name} · ${available.length} questions`)+coursePicker()+rvCourseBar()+filterBar+
+ const activeSubObj=filters.section!=='all'?tSections.find(s=>String(s.number??(tSections.indexOf(s)+1))===filters.section):null;
+ const subHeading=activeSubObj?`${activeCourse.name} · ${activeSubObj.name} · ${matches.length} questions`:`${activeCourse.name} · ${available.length} questions`;
+ return back+title(topic.name,subHeading)+coursePicker()+rvCourseBar()+filterBar+
  `<p class="study-count muted" id="study-count" tabindex="-1">${matches.length?`Showing ${first+1}–${Math.min(first+questionPageSize,matches.length)} of ${matches.length} questions`:'No questions match these filters.'}</p>`+
  `<div class="study-cards">${cards}</div>`+pagination;
 }
@@ -233,8 +318,7 @@ function setupPractice(unit) {
  });
  main.querySelectorAll('[data-complete]').forEach(button=>button.onclick=()=>{
    const id=button.dataset.complete;
-   completed.has(id)?completed.delete(id):completed.add(id);
-   save('mathprep-completed',[...completed]);
+   setCompleted(id,!completed.has(id));
    if(filters.view!=='all'){
      render();
      get('study-count').focus({preventScroll:true});
@@ -708,8 +792,7 @@ function setupDaily(){
      const day=localDay(),log=read('mathprep-daily',{});
      save('mathprep-daily',{...log,[day]:(log[day]??0)+1});
      if(entry.kind==='original'){
-       completed.add(entry.item.id);
-       save('mathprep-completed',[...completed]);
+       setCompleted(entry.item.id,true,entry.item);
      }
    }
    dailyState.set(key,dailyEntry(entry));
@@ -721,8 +804,7 @@ function setupDaily(){
  if(get('daily-uncomplete'))get('daily-uncomplete').onclick=()=>{
    const {entry}=currentDaily();
    if(entry?.kind==='original'){
-     completed.delete(entry.item.id);
-     save('mathprep-completed',[...completed]);
+     setCompleted(entry.item.id,false,entry.item);
      render();
    }
  };
@@ -751,29 +833,26 @@ function progress(){
 }
 function setupProgress(){
  main.querySelectorAll('[data-uncomplete-id]').forEach(btn=>btn.onclick=()=>{
-   completed.delete(btn.dataset.uncompleteId);
-   save('mathprep-completed',[...completed]);
+   setCompleted(btn.dataset.uncompleteId,false);
    render();
  });
  main.querySelectorAll('[data-reset-topic]').forEach(btn=>btn.onclick=()=>{
    const unit=Number(btn.dataset.resetTopic);
    if(activeCourse.rv){
      const prefix=`${activeCourse.id}-t${unit}-`;
-     for(const id of [...completed])if(id.startsWith(prefix))completed.delete(id);
+     for(const id of [...completed])if(id.startsWith(prefix))setCompleted(id,false);
    }else{
-     for(const q of forTopic(unit))completed.delete(q.id);
+     for(const q of forTopic(unit))setCompleted(q.id,false,q);
    }
-   save('mathprep-completed',[...completed]);
    render();
  });
  get('reset-course-progress')?.addEventListener('click',()=>{
    if(activeCourse.rv){
      const prefix=`${activeCourse.id}-`;
-     for(const id of [...completed])if(id.startsWith(prefix))completed.delete(id);
+     for(const id of [...completed])if(id.startsWith(prefix))setCompleted(id,false);
    }else{
-     for(const t of visibleTopics())for(const q of forTopic(t.number))completed.delete(q.id);
+     for(const t of visibleTopics())for(const q of forTopic(t.number))setCompleted(q.id,false,q);
    }
-   save('mathprep-completed',[...completed]);
    render();
  });
 }
@@ -1289,8 +1368,7 @@ function setupExam(){
  });
  main.querySelectorAll('[data-complete]').forEach(button=>button.onclick=()=>{
    const id=button.dataset.complete;
-   completed.has(id)?completed.delete(id):completed.add(id);
-   save('mathprep-completed',[...completed]);
+   setCompleted(id,!completed.has(id));
    button.setAttribute('aria-pressed',String(completed.has(id)));
    button.title=completed.has(id)?'Click to mark incomplete':'Mark this question complete';
    button.textContent=completed.has(id)?'✓ Completed · Undo':'Mark complete';
@@ -1515,7 +1593,7 @@ if(themeBtn)themeBtn.onclick=()=>applyTheme(document.documentElement.dataset.the
 
 // Tactile Click Ripple on Buttons & Interactive Cards
 document.addEventListener('pointerdown',event=>{
-  const target=event.target.closest('.primary,.secondary,.rv-nav-link,.rv-theme-btn,.icon-button,.course,.rv-subject-card,.topic-card,.rv-dropdown-item,.sg-math-pill');
+  const target=event.target.closest('.primary,.secondary,.rv-nav-link,.rv-theme-btn,.icon-button,.course,.rv-subject-card,.topic-card,.rv-dropdown-item,.sg-math-pill,.rv-open-study-btn');
   if(!target||target.disabled)return;
   const rect=target.getBoundingClientRect();
   const size=Math.max(rect.width,rect.height);

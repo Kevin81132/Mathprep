@@ -115,6 +115,7 @@ const files={
  '/app.js':['public/app.js','text/javascript'],
  '/intro3d.mjs':['public/intro3d.mjs','text/javascript'],
  '/rv-courses.mjs':['public/rv-courses.mjs','text/javascript'],
+ '/rv-subtopics.mjs':['public/rv-subtopics.mjs','text/javascript'],
  '/curriculum.mjs':['public/curriculum.mjs','text/javascript'],
  '/drills.mjs':['public/drills.mjs','text/javascript'],
  '/paper-text.mjs':['public/paper-text.mjs','text/javascript'],
