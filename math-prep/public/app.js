@@ -48,7 +48,7 @@ function workedSolution(question){
  <a class="text-link" href="/worked-solutions.pdf#page=${pages[0][0]}" target="_blank" rel="noopener">Open source solution PDF</a>
  </div><details class="solution"><summary>Original markscheme</summary>${original}</details>`;
 }
-const navItems=[['dashboard','Dashboard','home'],['practice','Topic practice','book'],['papers','Past papers','book'],['daily','Daily Practice','spark'],['checker','Answer checker','spark'],['progress','My progress','chart']];
+const navItems=[['dashboard','Dashboard','home'],['practice','Topic practice','book'],['exam','Build my Exam','spark'],['papers','Past papers','book'],['daily','Daily Practice','spark'],['checker','Answer checker','spark'],['progress','My progress','chart']];
 const main=document.querySelector('#main');
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
 let activeCourse=allCourses.find(c=>c.id===read('mathprep-course','rv_math_aa_hl'))??courses[0];
@@ -65,7 +65,7 @@ const courseContext=()=>activeCourse.rv
  : `Explore the five IB syllabus topics and subtopics for ${activeCourse.name}.`;
 const forTopic=(number,course=activeCourse)=>practiceQuestions.filter(q=>q.course===course.id&&q.topic===number);
 const theme=item=>`--accent:${item.accent};--tint:${item.tint}`;
-const rvCourseBar=()=>activeCourse.rv?`<div class="rv-course-bar"><div><strong>${activeCourse.name} — Questionbank</strong><div class="muted">${activeCourse.subtitle} · Questions &amp; Worked Mark Schemes</div></div></div>`:'';
+const rvCourseBar=()=>activeCourse.rv?`<div class="rv-course-bar"><div><strong>${activeCourse.name} — Questionbank</strong><div class="muted">${activeCourse.subtitle} · Questions &amp; Worked Mark Schemes</div></div><a class="primary" href="#exam">Build my Exam ${icon('arrow')}</a></div>`:'';
 function mathTrackBar(){
  if(!isMathCourse(activeCourse))return '';
  return `<div class="sg-math-bar" role="group" aria-label="Math course tracks"><span class="sg-math-label">Math Course:</span>${mathTracks.map(t=>`<button type="button" class="sg-math-pill ${activeCourse.id===t.id?'active':''}" data-math-track="${t.id}" aria-pressed="${activeCourse.id===t.id}">${t.label}</button>`).join('')}</div>`;
@@ -868,17 +868,569 @@ function drawGraph(){
  for(const x of [198,286,373]){ctx.beginPath();ctx.arc(x,curve(x),5,0,2*Math.PI);ctx.fillStyle='#7550ec';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke();}
  ctx.font='italic 19px Georgia';ctx.fillStyle='#825dc9';ctx.fillText('f(x)',383,94);ctx.fillText('x',432,188);ctx.fillText('y',270,29);ctx.font='italic 25px Georgia';ctx.fillStyle='#9875de';ctx.fillText('∫ f(x) dx',119,229);ctx.fillText('π',334,60);
 }
+// ===== 3-Column Revision Village Subjects Mega-Menu =====
+const MEGA_GROUPS=[
+  {
+    id:'math', label:'IB Mathematics', hex:'#0284c7', glyph:'∠',
+    subjects:[
+      {
+        id:'math_aa', label:'IB Math AA', hex:'#0284c7', glyph:'∫',
+        columns:[
+          {
+            heading:'IB Math AA SL',
+            links:[
+              {label:'Questionbank', course:'aasl', route:'#practice'},
+              {label:'Build my Exam', course:'aasl', route:'#exam'},
+              {label:'Daily Practice', course:'aasl', route:'#daily'},
+              {label:'My Progress', course:'aasl', route:'#progress'},
+            ]
+          },
+          {
+            heading:'IB Math AA HL',
+            links:[
+              {label:'Questionbank (Full)', course:'rv_math_aa_hl', route:'#practice'},
+              {label:'Chapters & Ultra', course:'aahl', route:'#practice'},
+              {label:'Build my Exam', course:'rv_math_aa_hl', route:'#exam'},
+              {label:'Daily Practice', course:'rv_math_aa_hl', route:'#daily'},
+              {label:'My Progress', course:'rv_math_aa_hl', route:'#progress'},
+            ]
+          }
+        ]
+      },
+      {
+        id:'math_ai', label:'IB Math AI', hex:'#2563eb', glyph:'Σ',
+        columns:[
+          {
+            heading:'IB Math AI SL',
+            links:[
+              {label:'Questionbank', course:'aisl', route:'#practice'},
+              {label:'Build my Exam', course:'aisl', route:'#exam'},
+              {label:'Daily Practice', course:'aisl', route:'#daily'},
+              {label:'My Progress', course:'aisl', route:'#progress'},
+            ]
+          },
+          {
+            heading:'IB Math AI HL',
+            links:[
+              {label:'Questionbank', course:'aihl', route:'#practice'},
+              {label:'Build my Exam', course:'aihl', route:'#exam'},
+              {label:'Daily Practice', course:'aihl', route:'#daily'},
+              {label:'My Progress', course:'aihl', route:'#progress'},
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id:'sciences', label:'IB Sciences', hex:'#1e3a8a', glyph:'⚗',
+    subjects:[
+      {
+        id:'chem', label:'Chemistry', hex:'#0d9488', glyph:'C',
+        columns:[{
+          heading:'IB Chemistry',
+          links:[
+            {label:'Questionbank', course:'rv_chemistry_hl', route:'#practice'},
+            {label:'Build my Exam', course:'rv_chemistry_hl', route:'#exam'},
+            {label:'Daily Practice', course:'rv_chemistry_hl', route:'#daily'},
+            {label:'My Progress', course:'rv_chemistry_hl', route:'#progress'},
+          ]
+        }]
+      },
+      {
+        id:'phys', label:'Physics', hex:'#4f46e5', glyph:'Φ',
+        columns:[{
+          heading:'IB Physics',
+          links:[
+            {label:'Questionbank', course:'rv_physics_hl', route:'#practice'},
+            {label:'Build my Exam', course:'rv_physics_hl', route:'#exam'},
+            {label:'Daily Practice', course:'rv_physics_hl', route:'#daily'},
+            {label:'My Progress', course:'rv_physics_hl', route:'#progress'},
+          ]
+        }]
+      }
+    ]
+  },
+  {
+    id:'ind_soc', label:'IB Individuals & Societies', hex:'#b91c1c', glyph:'🌐',
+    subjects:[
+      {
+        id:'econ', label:'Economics', hex:'#b45309', glyph:'📈',
+        columns:[{
+          heading:'IB Economics',
+          links:[
+            {label:'Questionbank', course:'rv_economics_hl', route:'#practice'},
+            {label:'Build my Exam', course:'rv_economics_hl', route:'#exam'},
+            {label:'Daily Practice', course:'rv_economics_hl', route:'#daily'},
+            {label:'My Progress', course:'rv_economics_hl', route:'#progress'},
+          ]
+        }]
+      },
+      {
+        id:'bus', label:'Business Management', hex:'#0369a1', glyph:'💼',
+        columns:[{
+          heading:'IB Business Management',
+          links:[
+            {label:'Questionbank', course:'rv_business_hl', route:'#practice'},
+            {label:'Build my Exam', course:'rv_business_hl', route:'#exam'},
+            {label:'Daily Practice', course:'rv_business_hl', route:'#daily'},
+            {label:'My Progress', course:'rv_business_hl', route:'#progress'},
+          ]
+        }]
+      }
+    ]
+  },
+  {
+    id:'english', label:'IB English', hex:'#581c87', glyph:'📖',
+    subjects:[
+      {
+        id:'eng_ll', label:'English Lang & Lit', hex:'#7c3aed', glyph:'Aa',
+        columns:[{
+          heading:'English Lang & Lit',
+          links:[
+            {label:'Case Studies', course:'rv_english_sl', route:'#practice'},
+            {label:'Build my Exam', course:'rv_english_sl', route:'#exam'},
+            {label:'Daily Practice', course:'rv_english_sl', route:'#daily'},
+            {label:'My Progress', course:'rv_english_sl', route:'#progress'},
+          ]
+        }]
+      }
+    ]
+  }
+];
+let megaGroupId='math';
+let megaSubjectId='math_aa';
+
+function renderSubjectsMegaMenu(){
+ const subMenu=get('rv-subjects-menu');
+ if(!subMenu)return;
+ const grp=MEGA_GROUPS.find(g=>g.id===megaGroupId)??MEGA_GROUPS[0];
+ const sub=grp.subjects.find(s=>s.id===megaSubjectId)??grp.subjects[0];
+ megaSubjectId=sub.id;
+
+ const col1=MEGA_GROUPS.map(g=>`<button type="button" class="rv-mega-group-btn ${g.id===grp.id?'active':''}" data-mega-group="${g.id}"><span class="rv-hex-badge" style="--hex:${g.hex}">${g.glyph}</span><span>${g.label}</span><span class="rv-mega-chevron">›</span></button>`).join('');
+ const col2=grp.subjects.map(s=>`<button type="button" class="rv-mega-sub-btn ${s.id===sub.id?'active':''}" data-mega-sub="${s.id}"><span class="rv-sub-square" style="--hex:${s.hex}">${s.glyph}</span><span>${s.label}</span><span class="rv-mega-chevron">›</span></button>`).join('');
+ const col3=sub.columns.map(col=>`<div class="rv-mega-course-col"><h4>${col.heading}</h4>${col.links.map(l=>`<button type="button" class="rv-mega-link" data-mega-course="${l.course}" data-mega-route="${l.route}">${l.label}</button>`).join('')}</div>`).join('');
+
+ subMenu.innerHTML=`<div class="rv-mega-col">${col1}</div><div class="rv-mega-col">${col2}</div><div class="rv-mega-col rv-mega-detail">${col3}</div>`;
+
+ subMenu.querySelectorAll('[data-mega-group]').forEach(btn=>{
+   const activate=()=>{megaGroupId=btn.dataset.megaGroup;megaSubjectId=MEGA_GROUPS.find(g=>g.id===megaGroupId).subjects[0].id;renderSubjectsMegaMenu();};
+   btn.onmouseenter=activate;
+   btn.onclick=activate;
+ });
+ subMenu.querySelectorAll('[data-mega-sub]').forEach(btn=>{
+   const activate=()=>{megaSubjectId=btn.dataset.megaSub;renderSubjectsMegaMenu();};
+   btn.onmouseenter=activate;
+   btn.onclick=activate;
+ });
+ subMenu.querySelectorAll('[data-mega-course]').forEach(btn=>btn.onclick=()=>{
+   const cId=btn.dataset.megaCourse;
+   const target=allCourses.find(c=>c.id===cId)??courses[0];
+   activeCourse=target;
+   if(isMathCourse(target))lastMathTrack=target.id;
+   save('mathprep-course',activeCourse.id);
+   subMenu.hidden=true;
+   get('rv-subjects-btn')?.setAttribute('aria-expanded','false');
+   if(location.hash===btn.dataset.megaRoute)render();
+   else location.hash=btn.dataset.megaRoute;
+ });
+}
+
+// ===== Build my Exam (Revision Village Open Study + Timed Exam Mode + Review) =====
+const MARKS_RANGES=['1-10','11-20','21-30','31-40','41-50','51-60','61-70','71-80','81-90','91-100','100-110'];
+const TIME_OPTIONS=[0,15,30,45,60,75,90,105,120,135,150,165,180];
+const examConfig={
+ setupOpen:true,
+ difficulty:'Medium',
+ marksRange:'21-30',
+ topicMode:'all',
+ customTopics:new Set(),
+ calcFilter:new Set(),
+ mode:'open',
+ maxMinutes:30,
+ showTimer:true,
+ examTitle:'',
+ courseKey:'',
+};
+let activeExam=null;
+let examTimerInterval=null;
+
+function stopExamTimer(){
+ if(examTimerInterval){clearInterval(examTimerInterval);examTimerInterval=null;}
+}
+function formatClock(totalSec){
+ const s=Math.max(0,Math.floor(totalSec));
+ const hh=String(Math.floor(s/3600)).padStart(2,'0');
+ const mm=String(Math.floor((s%3600)/60)).padStart(2,'0');
+ const ss=String(s%60).padStart(2,'0');
+ return `${hh} : ${mm} : ${ss}`;
+}
+function generateExamQuestions(){
+ const allTopics=visibleTopics();
+ const allowedTopics=examConfig.topicMode==='custom'&&examConfig.customTopics.size
+   ? examConfig.customTopics
+   : new Set(allTopics.map(t=>t.number));
+ const pool=practiceQuestions.filter(q=>{
+   if(q.course!==activeCourse.id)return false;
+   if(!allowedTopics.has(q.topic))return false;
+   if(examConfig.calcFilter.size&&q.calculator&&!examConfig.calcFilter.has(q.calculator))return false;
+   return true;
+ });
+ if(!pool.length)return [];
+ const [lo,hi]=examConfig.marksRange.split('-').map(Number);
+ const rankDiff=q=>{
+   if(examConfig.difficulty==='Any')return 0;
+   const d=difficultyOf(q);
+   if(d===examConfig.difficulty)return 0;
+   if(d==='Medium'||examConfig.difficulty==='Medium')return 1;
+   return 2;
+ };
+ const ordered=[...shuffled(pool)].sort((a,b)=>rankDiff(a)-rankDiff(b));
+ const picked=[];
+ let sum=0;
+ for(const q of ordered){
+   const m=Math.max(1,Number(q.marks)||4);
+   if(sum>=lo&&sum+m>hi)continue;
+   if(sum+m<=hi+3||picked.length===0){
+     picked.push(q);
+     sum+=m;
+   }
+   if(sum>=lo&&sum<=hi)break;
+ }
+ return picked;
+}
+
+function exam(){
+ if(activeCourse.rv&&!isRvCourseLoaded(activeCourse.id)){
+   ensureRvCourseLoaded(activeCourse.id,questions,practiceQuestions).then(()=>render());
+   return title('Build my Exam',activeCourse.name)+coursePicker()+`<div class="panel rv-loading">Loading ${escapeText(activeCourse.name)} Questionbank…</div>`;
+ }
+ if(examConfig.courseKey!==activeCourse.id){
+   examConfig.courseKey=activeCourse.id;
+   examConfig.customTopics=new Set(visibleTopics().map(t=>t.number));
+   if(!examConfig.examTitle)examConfig.examTitle=`${activeCourse.name} Practice Exam`;
+ }
+
+ // 1. Active Timed Exam Mode (not yet submitted)
+ if(activeExam&&activeExam.mode==='exam'&&!activeExam.submitted){
+   const q=activeExam.questions[activeExam.currentIdx];
+   const answeredCount=activeExam.questions.filter(item=>(activeExam.answers[item.id]||'').trim().length>0).length;
+   const pct=Math.round((answeredCount/activeExam.questions.length)*100);
+   const rem=activeExam.maxMinutes>0?Math.max(0,activeExam.maxMinutes*60-activeExam.elapsedSec):activeExam.elapsedSec;
+   const timerLabel=activeExam.maxMinutes>0?`Remaining ${formatClock(rem)}`:`Elapsed ${formatClock(rem)}`;
+   const isLow=activeExam.maxMinutes>0&&rem<=180;
+   const pills=activeExam.questions.map((item,i)=>{
+     const isAns=(activeExam.answers[item.id]||'').trim().length>0;
+     return `<button type="button" class="exam-q-pill ${isAns?'answered':''} ${i===activeExam.currentIdx?'current':''}" data-exam-jump="${i}">Q${i+1}</button>`;
+   }).join('');
+   return `<div class="exam-live-bar">
+     <div><strong>${escapeText(activeExam.title)}</strong> <span class="tag">${escapeText(activeExam.courseName)}</span> <span class="tag">${activeExam.totalMarks} marks</span></div>
+     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+       ${activeExam.showTimer&&!activeExam.timerHidden?`<span class="exam-timer-pill ${isLow?'low':''}" id="exam-timer-pill"><span id="exam-timer-text">${timerLabel}</span><button type="button" class="icon-button" id="exam-hide-timer" style="width:22px;height:22px;font-size:11px" title="Hide timer">✕</button></span>`:(activeExam.showTimer?`<button type="button" class="secondary sg-mini-btn" id="exam-show-timer">Show timer</button>`:'')}
+       <button type="button" class="secondary" id="exam-overview-btn">Overview (${answeredCount}/${activeExam.questions.length})</button>
+       <button type="button" class="secondary" id="exam-exit-btn">Exit</button>
+     </div>
+   </div>
+   <article class="panel study-card">
+     <header class="study-card-heading">
+       <div><p class="study-section">${escapeText(q.topicName||activeExam.courseName)}</p><h2 class="question-title">Question ${activeExam.currentIdx+1} of ${activeExam.questions.length}</h2></div>
+       <div class="study-metadata">${q.calculator?`<span class="tag">${escapeText(q.calculator)}</span>`:''}<span class="tag">Maximum mark: ${q.marks}</span></div>
+     </header>
+     <div class="study-problem">${questionBody(q)}
+       <div class="exam-answer-box">
+         <label for="exam-answer-input">Your Answer / Working</label>
+         <textarea id="exam-answer-input" placeholder="Type your solution steps or final answer here…">${escapeText(activeExam.answers[q.id]||'')}</textarea>
+       </div>
+     </div>
+   </article>
+   <nav class="exam-bottom-nav" aria-label="Exam navigation">
+     <div style="display:flex;align-items:center;gap:10px;min-width:140px"><progress value="${answeredCount}" max="${activeExam.questions.length}" style="width:110px;accent-color:var(--primary-bright)"></progress><span class="muted">${pct}%</span></div>
+     <div class="exam-q-pills">
+       <button type="button" class="secondary sg-mini-btn" data-exam-jump="0" ${activeExam.currentIdx===0?'disabled':''}>«</button>
+       <button type="button" class="secondary sg-mini-btn" data-exam-step="-1" ${activeExam.currentIdx===0?'disabled':''}>‹</button>
+       ${pills}
+       <button type="button" class="secondary sg-mini-btn" data-exam-step="1" ${activeExam.currentIdx===activeExam.questions.length-1?'disabled':''}>›</button>
+       <button type="button" class="secondary sg-mini-btn" data-exam-jump="${activeExam.questions.length-1}" ${activeExam.currentIdx===activeExam.questions.length-1?'disabled':''}>»</button>
+     </div>
+     <button type="button" class="primary" id="exam-submit-open">Submit Exam</button>
+   </nav>
+   <dialog id="exam-overview-modal"><div class="dialog-top"><h2>Question Overview</h2><form method="dialog"><button class="icon-button">✕</button></form></div>
+     <div class="exam-overview-grid">${activeExam.questions.map((item,i)=>{
+       const isAns=(activeExam.answers[item.id]||'').trim().length>0;
+       return `<button type="button" class="exam-overview-row ${i===activeExam.currentIdx?'current':''}" data-exam-overview-jump="${i}"><span>Question ${i+1} · ${item.marks} marks</span><span class="tag">${isAns?'Answered':'Unanswered'}</span></button>`;
+     }).join('')}</div>
+   </dialog>
+   <dialog id="exam-submit-modal"><div class="dialog-top"><h2>Submit Assessment?</h2><form method="dialog"><button class="icon-button">✕</button></form></div>
+     <div id="exam-submit-body" style="margin:14px 0"></div>
+     <div class="actions"><button type="button" class="primary" id="exam-confirm-submit">Yes, Submit</button><button type="button" class="secondary" id="exam-cancel-submit">Cancel</button></div>
+   </dialog>`;
+ }
+
+ // 2. Exam Mode Submitted -> Review Summary Screen
+ if(activeExam&&activeExam.mode==='exam'&&activeExam.submitted){
+   const attempted=activeExam.questions.filter(q=>(activeExam.answers[q.id]||'').trim().length>0).length;
+   const selfTotal=activeExam.questions.reduce((s,q)=>s+(Number(activeExam.scores[q.id])||0),0);
+   const pct=activeExam.totalMarks?Math.round((selfTotal/activeExam.totalMarks)*100):0;
+   const accordions=activeExam.questions.map((q,i)=>{
+     const diff=difficultyOf(q);
+     const ans=(activeExam.answers[q.id]||'').trim();
+     const sc=activeExam.scores[q.id]??0;
+     return `<details class="exam-review-acc" ${i===0?'open':''}>
+       <summary>
+         <span>Q${i+1} · ${escapeText(q.topicName||activeExam.courseName)}</span>
+         <span><span class="difficulty-pill ${diff.toLowerCase()}">${diff}</span> <span class="tag">${sc} / ${q.marks} marks</span></span>
+       </summary>
+       <div class="exam-review-body">
+         <div style="margin-top:14px">${questionBody(q)}</div>
+         <div class="solution"><strong>Your Submitted Answer</strong><p style="margin-top:6px;white-space:pre-wrap">${ans?escapeText(ans):'<em class="muted">No answer submitted.</em>'}</p></div>
+         <div class="solution"><strong>Mark Scheme</strong><div style="margin-top:8px">${workedSolution(q)}</div></div>
+         <div class="exam-self-mark">
+           <label for="self-score-${i}"><strong>Self-Mark Score:</strong></label>
+           <input type="number" id="self-score-${i}" min="0" max="${q.marks}" value="${sc}" data-self-score="${q.id}">
+           <span class="muted">/ ${q.marks} marks</span>
+           ${q.course?.startsWith('rv_')?`<button type="button" class="secondary sg-mini-btn" data-rv-modal="${q.id}" style="margin-left:auto">Split View</button>`:''}
+         </div>
+       </div>
+     </details>`;
+   }).join('');
+   return `<div class="exam-setup-head">
+     <div><h1>${escapeText(activeExam.title)} — Review</h1><p class="muted">Completed ${escapeText(activeExam.submittedAt)} · ${escapeText(activeExam.courseName)}</p></div>
+     <div class="actions" style="margin:0"><button type="button" class="primary" id="exam-new-btn">Build Another Exam</button><a class="secondary" href="#dashboard">Return to Dashboard</a></div>
+   </div>
+   <div class="exam-stats-grid">
+     <div class="exam-stat-card"><small>Questions Attempted</small><strong>${attempted} / ${activeExam.questions.length}</strong></div>
+     <div class="exam-stat-card"><small>Self-Marked Score</small><strong id="exam-total-score">${selfTotal} / ${activeExam.totalMarks} (${pct}%)</strong></div>
+     <div class="exam-stat-card"><small>Time Limit</small><strong>${activeExam.maxMinutes?`${activeExam.maxMinutes} min`:'Untimed'}</strong></div>
+     <div class="exam-stat-card"><small>Time Spent</small><strong>${formatClock(activeExam.elapsedSec)}</strong></div>
+   </div>
+   ${accordions}`;
+ }
+
+ // 3. Setup Panel + Open Study Generated Questions
+ const allTopics=visibleTopics();
+ const hasCalc=practiceQuestions.some(q=>q.course===activeCourse.id&&q.calculator);
+ const setupBody=examConfig.setupOpen?`
+   <div class="exam-grid">
+     <label class="exam-field">Target Difficulty *
+       <select id="exam-diff">${['Any','Easy','Medium','Hard'].map(d=>`<option value="${d}" ${examConfig.difficulty===d?'selected':''}>${d}</option>`).join('')}</select>
+     </label>
+     <label class="exam-field">Marks Range *
+       <select id="exam-marks">${MARKS_RANGES.map(r=>`<option value="${r}" ${examConfig.marksRange===r?'selected':''}>${r.replace('-',' – ')} marks</option>`).join('')}</select>
+     </label>
+     <label class="exam-field">Topics *
+       <select id="exam-topic-mode"><option value="all" ${examConfig.topicMode==='all'?'selected':''}>All Topics (${allTopics.length})</option><option value="custom" ${examConfig.topicMode==='custom'?'selected':''}>Custom Selection (${examConfig.customTopics.size} selected)</option></select>
+     </label>
+   </div>
+   ${examConfig.topicMode==='custom'?`<div class="exam-topic-box">
+     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+       <strong>Select Topics (${examConfig.customTopics.size} of ${allTopics.length} selected)</strong>
+       <div style="display:flex;gap:8px"><button type="button" class="secondary sg-mini-btn" id="exam-topics-all">Select All</button><button type="button" class="secondary sg-mini-btn" id="exam-topics-none">Clear</button></div>
+     </div>
+     <div class="exam-topic-checks">${allTopics.map(t=>`<label class="exam-check-pill"><input type="checkbox" data-exam-topic="${t.number}" ${examConfig.customTopics.has(t.number)?'checked':''}><span>${escapeText(t.name)}</span></label>`).join('')}</div>
+   </div>`:''}
+   ${hasCalc?`<div class="exam-topic-box" style="margin-top:12px"><strong>Calculator Filter (Optional)</strong>
+     <div class="exam-topic-checks" style="margin-top:8px">${['Calculator','No Calculator'].map(c=>`<label class="exam-check-pill"><input type="checkbox" data-exam-calc="${c}" ${examConfig.calcFilter.has(c)?'checked':''}><span>${c}</span></label>`).join('')}</div>
+   </div>`:''}
+   <div class="exam-mode-cards">
+     <label class="exam-mode-card"><input type="radio" name="exam-mode" value="open" ${examConfig.mode==='open'?'checked':''}><span><strong>Open Study</strong><small>Feedback as you go! Mark schemes and completion tracking on every question.</small></span></label>
+     <label class="exam-mode-card"><input type="radio" name="exam-mode" value="exam" ${examConfig.mode==='exam'?'checked':''}><span><strong>Exam Mode</strong><small>Test yourself in exam-like conditions with a timer, answer boxes, and end-of-exam review.</small></span></label>
+   </div>
+   ${examConfig.mode==='exam'?`<div class="exam-mode-opts">
+     <label class="exam-field">Exam Title *<input type="text" id="exam-title-input" value="${escapeText(examConfig.examTitle||`${activeCourse.name} Practice Exam`)}" placeholder="e.g. Calculus Revision Test"></label>
+     <label class="exam-field">Maximum Time
+       <select id="exam-max-min">${TIME_OPTIONS.map(m=>`<option value="${m}" ${examConfig.maxMinutes===m?'selected':''}>${m===0?'None (Stopwatch)':`${m} minutes`}</option>`).join('')}</select>
+     </label>
+     <label class="exam-check-pill" style="min-height:40px"><input type="checkbox" id="exam-show-timer-chk" ${examConfig.showTimer?'checked':''}><span>${examConfig.maxMinutes>0?'Show countdown':'Show stopwatch'}</span></label>
+   </div>`:''}
+   <div class="actions"><button type="button" class="primary" id="exam-build-btn">Build Exam ${icon('arrow')}</button></div>
+ `:'';
+
+ const openStudyList=activeExam&&activeExam.mode==='open'?`
+   <div class="rv-course-bar" style="margin-top:20px">
+     <div><strong>${escapeText(activeExam.title)}</strong><div class="muted">${activeExam.questions.length} questions · ${activeExam.totalMarks} total marks · Open Study Mode</div></div>
+     <button type="button" class="secondary" id="exam-regen-btn">Regenerate</button>
+   </div>
+   <div class="study-cards">${activeExam.questions.map((q,i)=>questionCard(q,`Question ${i+1}`,'',q.topicName||activeExam.courseName)).join('')}</div>
+ `:'';
+
+ return `<div class="exam-setup-head">
+   <div><h1>Build my Exam</h1><p class="muted">Generate a custom exam by difficulty, mark budget, topics, and study or timed exam mode.</p></div>
+   <a class="text-link" href="#dashboard">← Return to Dashboard</a>
+ </div>
+ ${coursePicker()}
+ <section class="panel">
+   <div class="exam-setup-head" style="margin-bottom:${examConfig.setupOpen?'8px':'0'}">
+     <h2>My Exam Setup</h2>
+     <button type="button" class="secondary sg-mini-btn" id="exam-toggle-setup">${examConfig.setupOpen?'Close Setup':'Open Setup'}</button>
+   </div>
+   ${setupBody}
+ </section>
+ ${openStudyList}`;
+}
+
+function setupExam(){
+ stopExamTimer();
+ // Open Study & Review Modal / Markscheme / Complete handlers
+ main.querySelectorAll('[data-solution]').forEach(button=>button.onclick=()=>{
+   const solution=get(button.getAttribute('aria-controls'));
+   solution.hidden=!solution.hidden;
+   button.setAttribute('aria-expanded',String(!solution.hidden));
+   button.textContent=solution.hidden?'Show markscheme':'Hide markscheme';
+ });
+ main.querySelectorAll('[data-rv-modal]').forEach(button=>button.onclick=()=>{
+   const q=questions.find(item=>item.id===button.dataset.rvModal);
+   if(!q)return;
+   get('rv-ms-title').textContent=`${q.courseName||activeCourse.name} · Question ${q.number??''}`;
+   get('rv-ms-subtitle').textContent=`${q.topicName||''} · ${q.difficulty||'Medium'} · ${q.marks} marks`;
+   get('rv-ms-question').innerHTML=questionBody(q);
+   get('rv-ms-answer').innerHTML=workedSolution(q);
+   get('rv-ms-modal').showModal();
+ });
+ main.querySelectorAll('[data-complete]').forEach(button=>button.onclick=()=>{
+   const id=button.dataset.complete;
+   completed.has(id)?completed.delete(id):completed.add(id);
+   save('mathprep-completed',[...completed]);
+   button.setAttribute('aria-pressed',String(completed.has(id)));
+   button.title=completed.has(id)?'Click to mark incomplete':'Mark this question complete';
+   button.textContent=completed.has(id)?'✓ Completed · Undo':'Mark complete';
+ });
+
+ // Setup form controls
+ get('exam-toggle-setup')?.addEventListener('click',()=>{examConfig.setupOpen=!examConfig.setupOpen;render();});
+ get('exam-diff')?.addEventListener('change',e=>{examConfig.difficulty=e.target.value;});
+ get('exam-marks')?.addEventListener('change',e=>{examConfig.marksRange=e.target.value;});
+ get('exam-topic-mode')?.addEventListener('change',e=>{examConfig.topicMode=e.target.value;render();});
+ get('exam-topics-all')?.addEventListener('click',()=>{examConfig.customTopics=new Set(visibleTopics().map(t=>t.number));render();});
+ get('exam-topics-none')?.addEventListener('click',()=>{examConfig.customTopics.clear();render();});
+ main.querySelectorAll('[data-exam-topic]').forEach(chk=>chk.onchange=()=>{
+   const n=Number(chk.dataset.examTopic);
+   chk.checked?examConfig.customTopics.add(n):examConfig.customTopics.delete(n);
+   render();
+ });
+ main.querySelectorAll('[data-exam-calc]').forEach(chk=>chk.onchange=()=>{
+   const v=chk.dataset.examCalc;
+   chk.checked?examConfig.calcFilter.add(v):examConfig.calcFilter.delete(v);
+ });
+ main.querySelectorAll('input[name="exam-mode"]').forEach(r=>r.onchange=()=>{examConfig.mode=r.value;render();});
+ get('exam-title-input')?.addEventListener('input',e=>{examConfig.examTitle=e.target.value;});
+ get('exam-max-min')?.addEventListener('change',e=>{examConfig.maxMinutes=Number(e.target.value);render();});
+ get('exam-show-timer-chk')?.addEventListener('change',e=>{examConfig.showTimer=e.target.checked;});
+
+ const buildExam=()=>{
+   const picked=generateExamQuestions();
+   if(!picked.length){alert('No questions match the selected topics/filters. Try selecting more topics.');return;}
+   const totalMarks=picked.reduce((s,q)=>s+(Number(q.marks)||4),0);
+   const titleTxt=(examConfig.examTitle||`${activeCourse.name} Practice Exam`).trim();
+   activeExam={
+     mode:examConfig.mode,
+     title:titleTxt,
+     courseName:activeCourse.name,
+     courseId:activeCourse.id,
+     questions:picked,
+     totalMarks,
+     maxMinutes:examConfig.maxMinutes,
+     showTimer:examConfig.showTimer,
+     elapsedSec:0,
+     currentIdx:0,
+     answers:{},
+     scores:{},
+     submitted:false,
+     submittedAt:'',
+     timerHidden:false,
+   };
+   examConfig.setupOpen=false;
+   render();
+   window.scrollTo(0,0);
+ };
+ get('exam-build-btn')?.addEventListener('click',buildExam);
+ get('exam-regen-btn')?.addEventListener('click',buildExam);
+
+ // Active Timed Exam Mode handlers
+ if(activeExam&&activeExam.mode==='exam'&&!activeExam.submitted){
+   const q=activeExam.questions[activeExam.currentIdx];
+   get('exam-answer-input')?.addEventListener('input',e=>{activeExam.answers[q.id]=e.target.value;});
+   main.querySelectorAll('[data-exam-jump]').forEach(btn=>btn.onclick=()=>{activeExam.currentIdx=Number(btn.dataset.examJump);render();window.scrollTo(0,0);});
+   main.querySelectorAll('[data-exam-step]').forEach(btn=>btn.onclick=()=>{activeExam.currentIdx=Math.max(0,Math.min(activeExam.questions.length-1,activeExam.currentIdx+Number(btn.dataset.examStep)));render();window.scrollTo(0,0);});
+   get('exam-hide-timer')?.addEventListener('click',()=>{activeExam.timerHidden=true;render();});
+   get('exam-show-timer')?.addEventListener('click',()=>{activeExam.timerHidden=false;render();});
+   get('exam-exit-btn')?.addEventListener('click',()=>{stopExamTimer();activeExam=null;examConfig.setupOpen=true;render();});
+
+   const ovModal=get('exam-overview-modal');
+   get('exam-overview-btn')?.addEventListener('click',()=>ovModal?.showModal());
+   ovModal?.querySelectorAll('[data-exam-overview-jump]').forEach(btn=>btn.onclick=()=>{
+     ovModal.close();
+     activeExam.currentIdx=Number(btn.dataset.examOverviewJump);
+     render();window.scrollTo(0,0);
+   });
+
+   const subModal=get('exam-submit-modal');
+   get('exam-submit-open')?.addEventListener('click',()=>{
+     const missing=activeExam.questions.map((item,i)=>({i,item})).filter(({item})=>!(activeExam.answers[item.id]||'').trim());
+     const missMarks=missing.reduce((s,{item})=>s+(Number(item.marks)||4),0);
+     get('exam-submit-body').innerHTML=missing.length
+       ? `<p>You have <strong>${missing.length} unanswered question${missing.length===1?'':'s'}</strong> (${missMarks} marks):</p><p class="muted" style="margin-top:6px">${missing.map(({i,item})=>`Q${i+1} [${item.marks}]`).join(', ')}</p>`
+       : `<p>All <strong>${activeExam.questions.length} questions</strong> have answers entered. Ready to submit and view mark schemes?</p>`;
+     subModal?.showModal();
+   });
+   get('exam-cancel-submit')?.addEventListener('click',()=>subModal?.close());
+   get('exam-confirm-submit')?.addEventListener('click',()=>{
+     subModal?.close();
+     stopExamTimer();
+     activeExam.submitted=true;
+     activeExam.submittedAt=new Date().toLocaleString();
+     render();window.scrollTo(0,0);
+   });
+
+   // 1-second timer tick (updates DOM text directly so textarea focus is never lost)
+   examTimerInterval=setInterval(()=>{
+     if(!activeExam||activeExam.submitted){stopExamTimer();return;}
+     activeExam.elapsedSec+=1;
+     const txt=get('exam-timer-text');
+     const pill=get('exam-timer-pill');
+     if(activeExam.maxMinutes>0){
+       const rem=Math.max(0,activeExam.maxMinutes*60-activeExam.elapsedSec);
+       if(txt)txt.textContent=`Remaining ${formatClock(rem)}`;
+       if(pill)pill.classList.toggle('low',rem<=180);
+       if(rem===0){
+         stopExamTimer();
+         activeExam.submitted=true;
+         activeExam.submittedAt=new Date().toLocaleString()+' (Time up)';
+         render();
+       }
+     }else if(txt){
+       txt.textContent=`Elapsed ${formatClock(activeExam.elapsedSec)}`;
+     }
+   },1000);
+ }
+
+ // Review Screen handlers
+ get('exam-new-btn')?.addEventListener('click',()=>{stopExamTimer();activeExam=null;examConfig.setupOpen=true;render();});
+ main.querySelectorAll('[data-self-score]').forEach(inp=>inp.oninput=()=>{
+   if(!activeExam)return;
+   const id=inp.dataset.selfScore;
+   const max=Number(inp.max)||0;
+   const val=Math.max(0,Math.min(max,Number(inp.value)||0));
+   activeExam.scores[id]=val;
+   const total=activeExam.questions.reduce((s,q)=>s+(Number(activeExam.scores[q.id])||0),0);
+   const pct=activeExam.totalMarks?Math.round((total/activeExam.totalMarks)*100):0;
+   const el=get('exam-total-score');
+   if(el)el.textContent=`${total} / ${activeExam.totalMarks} (${pct}%)`;
+ });
+}
+
 function render(){
+ stopExamTimer();
  let [view='dashboard',part,id]=(location.hash.slice(1)||'dashboard').split('/');
  if(view!=='practice-set'&&!navItems.some(item=>item[0]===view))view='dashboard';
  if(view==='checker'&&part){
    if(part.startsWith('rv_')){
      const cId=part.split('-t')[0];
-     const foundCourse=courses.find(c=>c.id===cId);
+     const foundCourse=allCourses.find(c=>c.id===cId);
      if(foundCourse){activeCourse=foundCourse;save('mathprep-course',activeCourse.id);}
    }else{
      const q=questions.find(item=>item.id===part);
-     if(q){activeCourse=courses.find(c=>c.id===q.course);save('mathprep-course',activeCourse.id);}
+     if(q){activeCourse=allCourses.find(c=>c.id===q.course)??activeCourse;save('mathprep-course',activeCourse.id);}
    }
  }
  if(view==='practice'&&id){
@@ -890,26 +1442,10 @@ function render(){
  }
  get('nav').innerHTML=navItems.filter(([key])=>key!=='practice'&&key!=='papers'&&key!=='checker').map(([key,label,symbol])=>`<a href="#${key}" ${key===view?'class="active" aria-current="page"':''}>${icon(symbol)}${label}</a>`).join('');
  document.querySelectorAll('[data-top]').forEach(a=>a.classList.toggle('active',a.dataset.top===view||(view==='practice-set'&&a.dataset.top==='daily')));
- const subMenu=get('rv-subjects-menu');
- if(subMenu){
-   subMenu.innerHTML=courses.map(c=>{
-     const isSel=c.id==='rv_math_aa_hl'?isMathCourse(activeCourse):c===activeCourse;
-     const countLabel=c.id==='rv_math_aa_hl'?'4 tracks':`${c.topics.reduce((s,t)=>s+t.count,0)} Qs`;
-     return `<button type="button" class="rv-dropdown-item ${isSel?'active':''}" data-pick-subject="${c.id}"><span>${c.name}</span><small>${countLabel}</small></button>`;
-   }).join('');
-   subMenu.querySelectorAll('[data-pick-subject]').forEach(btn=>btn.onclick=()=>{
-     const targetId=btn.dataset.pickSubject==='rv_math_aa_hl'?lastMathTrack:btn.dataset.pickSubject;
-     activeCourse=allCourses.find(c=>c.id===targetId)??courses[0];
-     save('mathprep-course',activeCourse.id);
-     subMenu.hidden=true;
-     get('rv-subjects-btn')?.setAttribute('aria-expanded','false');
-     location.hash='#practice';
-     render();
-   });
- }
+ renderSubjectsMegaMenu();
  main.innerHTML=({dashboard,'practice-set':()=>title('10-question practice',activeCourse.name)+
    (part==='setup'?'':'<p class="daily-modes"><a class="text-link" href="#practice-set/setup">Set options</a></p>')+
-   tenQuestionView(part==='setup'),practice:()=>practice(Number(part),id),papers:()=>papers(part),daily:()=>daily(part,id),checker:()=>checker(part),progress})[view]();
+   tenQuestionView(part==='setup'),practice:()=>practice(Number(part),id),exam,papers:()=>papers(part),daily:()=>daily(part,id),checker:()=>checker(part),progress})[view]();
  main.querySelectorAll('[data-open-course]').forEach(btn=>btn.onclick=()=>{
    const targetId=btn.dataset.openCourse==='rv_math_aa_hl'?lastMathTrack:btn.dataset.openCourse;
    activeCourse=allCourses.find(c=>c.id===targetId)??courses[0];
@@ -940,6 +1476,7 @@ function render(){
    main.querySelector('[data-course="'+item.dataset.course+'"]')?.focus({preventScroll:true});
  });
  if(view==='checker')setupChecker();
+ if(view==='exam')setupExam();
  if(view==='papers'||view==='practice'&&id==='past'&&get('paper-results'))setupPapers();
  if(view==='daily'){if(part==='ten')setupTenQuestions('daily/ten');else setupDaily();setupPaperPages(main);}
  if(view==='practice-set'){setupTenQuestions();setupPaperPages(main);}

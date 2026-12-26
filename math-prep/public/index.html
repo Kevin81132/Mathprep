@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
-  <link rel="stylesheet" href="/style.css?v=5">
+  <link rel="stylesheet" href="/style.css?v=6">
   <script>
     try {
       if (!sessionStorage.getItem('sg-intro-seen') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -74,9 +74,10 @@
       <nav class="rv-topnav" id="rv-topnav" aria-label="Primary navigation">
         <div class="rv-dropdown" id="rv-subjects-wrap">
           <button type="button" class="rv-nav-link" id="rv-subjects-btn" aria-expanded="false">Subjects <span class="rv-caret">▾</span></button>
-          <div class="rv-dropdown-menu" id="rv-subjects-menu" hidden></div>
+          <div class="rv-mega-menu" id="rv-subjects-menu" hidden></div>
         </div>
         <a class="rv-nav-link" href="#practice" data-top="practice">Questionbanks</a>
+        <a class="rv-nav-link" href="#exam" data-top="exam">Build my Exam</a>
         <a class="rv-nav-link" href="#papers" data-top="papers" hidden>Past Papers</a>
         <a class="rv-nav-link" href="#daily" data-top="daily">Daily Practice</a>
         <a class="rv-nav-link" href="#checker" data-top="checker" hidden>AI Checker</a>
@@ -129,6 +130,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="/app.js?v=4"></script>
+  <script type="module" src="/app.js?v=6"></script>
 </body>
 </html>
