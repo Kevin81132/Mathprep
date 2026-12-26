@@ -36,7 +36,7 @@
 }
 
 * { box-sizing: border-box; }
-[hidden] { display: none !important; }
+[hidden], [data-rv-markdown-annotation-layer="true"] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); }
 button, a, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
