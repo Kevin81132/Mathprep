@@ -2,8 +2,8 @@ import {workedSolutionPages} from './worked-solutions-index.mjs';
 import {paperQuestions,paperQuestionId,paperQuestionUrl} from './paper-questions.mjs';
 import {pastPapers} from './archive-data.mjs';
 import {courses as baseCourses,topicsFor,questions,practiceQuestions,questionTypeKey} from './bank.mjs';
-import {rvCourses,ensureRvCourseLoaded,isRvCourseLoaded} from './rv-courses.mjs';
-import {rvSubtopicsByCourse} from './rv-subtopics.mjs';
+import {rvCourses,ensureRvCourseLoaded,isRvCourseLoaded} from './rv-courses.mjs?v=8';
+import {rvSubtopicsByCourse} from './rv-subtopics.mjs?v=8';
 
 const courses = [...rvCourses];
 const allCourses = [...rvCourses, ...baseCourses];
@@ -184,7 +184,72 @@ function curriculumSources(){
  return `<section class="section muted"><p>${note}</p><p>${sources[activeCourse.id].map(([url,label])=>`<a class="text-link" href="${url}" target="_blank" rel="noopener">${label} ↗</a>`).join(' · ')}</p></section>`;
 }
 const practicePreferences = new Map();
-const questionPageSize = 8;
+const scrollBatchSize = 24;
+let currentPracticeMatches = [];
+let currentPracticeTopic = null;
+let currentPracticeSections = [];
+let currentPracticeRendered = 0;
+let practiceScrollObserver = null;
+
+function renderPracticeCardAt(index) {
+ const question = currentPracticeMatches[index];
+ if (!question) return '';
+ const topic = currentPracticeTopic;
+ const unit = topic.number;
+ let html;
+ if (question.course?.startsWith('rv_')) {
+   const secLabel = question.subtopicName ? `${question.topicName ?? topic.name} · ${question.subtopicName}` : (question.topicName ?? topic.name);
+   html = questionCard(question, `Question ${index + 1}`, '', secLabel);
+ } else {
+   const pdf = question.id.startsWith('aa-hl-');
+   const section = currentPracticeSections[question.subtopic - 1];
+   const name = section ? `${section.code ?? `${unit}.${question.subtopic}`} · ${section.name}` : 'Ultra Challenge';
+   html = questionCard(question, `Question ${index + 1}`, pdf || question.id.startsWith('aasl-shared-aa-hl-mp-') ? '' : question.title, name);
+ }
+ return html.replace('<article class="panel study-card">', `<article class="panel study-card" id="study-q-${index + 1}">`);
+}
+
+function wirePracticeCards(root, filters) {
+ root.querySelectorAll('[data-solution]').forEach(button => {
+   if (button.dataset.wired) return;
+   button.dataset.wired = '1';
+   button.onclick = () => {
+     const solution = get(button.getAttribute('aria-controls'));
+     solution.hidden = !solution.hidden;
+     button.setAttribute('aria-expanded', String(!solution.hidden));
+     button.textContent = solution.hidden ? 'Show markscheme' : 'Hide markscheme';
+   };
+ });
+ root.querySelectorAll('[data-rv-modal]').forEach(button => {
+   if (button.dataset.wired) return;
+   button.dataset.wired = '1';
+   button.onclick = () => {
+     const q = questions.find(item => item.id === button.dataset.rvModal);
+     if (!q) return;
+     get('rv-ms-title').textContent = `${q.courseName || activeCourse.name} · Question ${q.number ?? ''}`;
+     get('rv-ms-subtitle').textContent = `${q.topicName || ''}${q.subtopicName ? ' · ' + q.subtopicName : ''} · ${q.difficulty || 'Medium'} · ${q.marks} marks`;
+     get('rv-ms-question').innerHTML = questionBody(q);
+     get('rv-ms-answer').innerHTML = workedSolution(q);
+     get('rv-ms-modal').showModal();
+   };
+ });
+ root.querySelectorAll('[data-complete]').forEach(button => {
+   if (button.dataset.wired) return;
+   button.dataset.wired = '1';
+   button.onclick = () => {
+     const id = button.dataset.complete;
+     setCompleted(id, !completed.has(id));
+     if (filters.view !== 'all') {
+       render();
+       get('study-count')?.focus({ preventScroll: true });
+     } else {
+       button.setAttribute('aria-pressed', String(completed.has(id)));
+       button.title = completed.has(id) ? 'Click to mark incomplete' : 'Mark this question complete';
+       button.textContent = completed.has(id) ? '✓ Completed · Undo' : 'Mark complete';
+     }
+   };
+ });
+}
 
 function difficultyOf(question) {
  if (question.difficulty) return question.difficulty;
@@ -249,85 +314,89 @@ function practice(unit,id) {
    (!filters.levels.size||filters.levels.has(difficultyOf(question)))&&
    (filters.view==='all'||(filters.view==='complete')===completed.has(question.id))
  );
- if(linked&&filters.located!==id){
-   const index=matches.indexOf(linked);
-   if(index>=0)filters.page=Math.floor(index/questionPageSize);
-   filters.located=id;
- } else if(!linked) filters.located=undefined;
- const pages=Math.max(1,Math.ceil(matches.length/questionPageSize));
- filters.page=Math.min(filters.page,pages-1);
- const first=filters.page*questionPageSize;
  const tSections=activeCourse.rv?subtopicsForTopic(activeCourse,topic):(topic.sections??[]);
+ currentPracticeMatches=matches;
+ currentPracticeTopic=topic;
+ currentPracticeSections=tSections;
+ const targetIndex=linked?Math.max(0,matches.indexOf(linked)):0;
+ const initialCount=Math.min(matches.length,Math.max(scrollBatchSize,targetIndex+6));
+ currentPracticeRendered=initialCount;
+
  const sectionOptions=tSections.map((section,i)=>`<option value="${section.number??(i+1)}" ${filters.section===String(section.number??(i+1))?'selected':''} ${section.unavailable?'disabled':''}>${escapeText(section.code?`${section.code} · `:``)}${escapeText(section.name)}${section.count?` (${section.count})`:''}${section.unavailable?' (HL only)':''}</option>`).join('');
+ const jumpOptions=matches.map((q,i)=>`<option value="${i+1}">Question ${i+1} (${q.marks}m · ${difficultyOf(q)})</option>`).join('');
  const filterBar=`<form class="study-filters" id="study-filters" aria-label="Filter practice questions">
   ${tSections.length?`<label>Subtopic<select name="section"><option value="all">All subtopics</option>${sectionOptions}
   ${hasUltraSection?`<option value="0" ${filters.section==='0'?'selected':''}>Ultra Challenge</option>`:''}</select></label>`:''}
+  ${matches.length>1?`<label>Go to Question<select id="study-jump"><option value="">Jump to…</option>${jumpOptions}</select></label>`:''}
   ${topic.bankTopic?`<label>Question type<select name="type"><option value="all">All questions</option><option value="original" ${filters.type==='original'?'selected':''}>Original practice</option><option value="pdf" ${filters.type==='pdf'?'selected':''}>Challenge bank</option></select></label>`:''}
   <fieldset><legend>Difficulty</legend><div class="study-segments">${(activeCourse.rv?['Easy','Medium','Hard']:['Easy','Medium','Hard','Ultra']).map(level=>`<label><input type="checkbox" name="level" value="${level}" ${filters.levels.has(level)?'checked':''}>${level}</label>`).join('')}</div></fieldset>
   <fieldset><legend>Progress</legend><div class="study-segments">${[['all','All'],['complete','Complete'],['incomplete','Incomplete']].map(([value,label])=>`<label><input type="radio" name="view" value="${value}" ${filters.view===value?'checked':''}>${label}</label>`).join('')}</div></fieldset>
  </form>`;
- const cards=matches.slice(first,first+questionPageSize).map((question,index)=>{
-   if(question.course?.startsWith('rv_')){
-     const secLabel=question.subtopicName?`${question.topicName??topic.name} · ${question.subtopicName}`:(question.topicName??topic.name);
-     return questionCard(question,`Question ${question.number ?? (first+index+1)}`,'',secLabel);
-   }
-   const pdf=question.id.startsWith('aa-hl-');
-   const section=tSections[question.subtopic-1];
-   const name=section?`${section.code??`${unit}.${question.subtopic}`} · ${section.name}`:'Ultra Challenge';
-   return questionCard(question,`Question ${first+index+1}`,pdf||question.id.startsWith('aasl-shared-aa-hl-mp-')?'':question.title,name);
- }).join('');
- const pagination=pages>1?`<nav class="study-pages" aria-label="Question pages"><button class="secondary" type="button" data-practice-page="-1" ${filters.page===0?'disabled':''}>Previous</button><span>Page ${filters.page+1} of ${pages}</span><button class="secondary" type="button" data-practice-page="1" ${filters.page===pages-1?'disabled':''}>Next</button></nav>`:'';
+ const cards=Array.from({length:initialCount},(_,i)=>renderPracticeCardAt(i)).join('');
  const activeSubObj=filters.section!=='all'?tSections.find(s=>String(s.number??(tSections.indexOf(s)+1))===filters.section):null;
  const subHeading=activeSubObj?`${activeCourse.name} · ${activeSubObj.name} · ${matches.length} questions`:`${activeCourse.name} · ${available.length} questions`;
  return back+title(topic.name,subHeading)+coursePicker()+rvCourseBar()+filterBar+
- `<p class="study-count muted" id="study-count" tabindex="-1">${matches.length?`Showing ${first+1}–${Math.min(first+questionPageSize,matches.length)} of ${matches.length} questions`:'No questions match these filters.'}</p>`+
- `<div class="study-cards">${cards}</div>`+pagination;
+ `<p class="study-count muted" id="study-count" tabindex="-1">${matches.length?`${matches.length} question${matches.length===1?'':'s'} · Scroll down to view all`:'No questions match these filters.'}</p>`+
+ `<div class="study-cards" id="study-cards">${cards}</div>`+
+ `<div id="study-sentinel" class="muted" style="text-align:center;padding:18px 0">${initialCount<matches.length?'Loading more questions as you scroll…':''}</div>`;
 }
 
 function setupPractice(unit) {
+ if(practiceScrollObserver){practiceScrollObserver.disconnect();practiceScrollObserver=null;}
  const form=get('study-filters');
  if(!form)return;
  const filters=practicePreferences.get(activeCourse.id+'/'+unit);
  form.onchange=event=>{
    const {name,value,checked}=event.target;
+   if(!name)return;
    if(name==='level')checked?filters.levels.add(value):filters.levels.delete(value);
    else filters[name]=value;
    filters.page=0;
    render();
    [...get('study-filters').elements].find(control=>control.name===name&&(control.tagName==='SELECT'||control.value===value))?.focus({preventScroll:true});
  };
- main.querySelectorAll('[data-practice-page]').forEach(button=>button.onclick=()=>{
-   filters.page+=Number(button.dataset.practicePage);
-   render();
-   get('study-count').focus();
- });
- main.querySelectorAll('[data-solution]').forEach(button=>button.onclick=()=>{
-   const solution=get(button.getAttribute('aria-controls'));
-   solution.hidden=!solution.hidden;
-   button.setAttribute('aria-expanded',String(!solution.hidden));
-   button.textContent=solution.hidden?'Show markscheme':'Hide markscheme';
- });
- main.querySelectorAll('[data-rv-modal]').forEach(button=>button.onclick=()=>{
-   const q=questions.find(item=>item.id===button.dataset.rvModal);
-   if(!q)return;
-   get('rv-ms-title').textContent=`${q.courseName||activeCourse.name} · Question ${q.number??''}`;
-   get('rv-ms-subtitle').textContent=`${q.topicName||''} · ${q.difficulty||'Medium'} · ${q.marks} marks`;
-   get('rv-ms-question').innerHTML=questionBody(q);
-   get('rv-ms-answer').innerHTML=workedSolution(q);
-   get('rv-ms-modal').showModal();
- });
- main.querySelectorAll('[data-complete]').forEach(button=>button.onclick=()=>{
-   const id=button.dataset.complete;
-   setCompleted(id,!completed.has(id));
-   if(filters.view!=='all'){
-     render();
-     get('study-count').focus({preventScroll:true});
-   }else{
-     button.setAttribute('aria-pressed',String(completed.has(id)));
-     button.title=completed.has(id)?'Click to mark incomplete':'Mark this question complete';
-     button.textContent=completed.has(id)?'✓ Completed · Undo':'Mark complete';
-   }
- });
+
+ const cardsContainer=get('study-cards');
+ const sentinel=get('study-sentinel');
+
+ function appendUpTo(targetCount){
+   if(!cardsContainer)return;
+   const limit=Math.min(currentPracticeMatches.length,targetCount);
+   if(limit<=currentPracticeRendered)return;
+   let chunk='';
+   for(let i=currentPracticeRendered;i<limit;i++)chunk+=renderPracticeCardAt(i);
+   currentPracticeRendered=limit;
+   cardsContainer.insertAdjacentHTML('beforeend',chunk);
+   wirePracticeCards(cardsContainer,filters);
+   if(sentinel)sentinel.textContent=currentPracticeRendered<currentPracticeMatches.length?'Loading more questions as you scroll…':'';
+ }
+
+ wirePracticeCards(main,filters);
+
+ // Continuous Revision Village-style infinite scroll
+ if(sentinel&&currentPracticeRendered<currentPracticeMatches.length){
+   practiceScrollObserver=new IntersectionObserver(entries=>{
+     if(entries.some(e=>e.isIntersecting)){
+       appendUpTo(currentPracticeRendered+scrollBatchSize);
+       if(currentPracticeRendered>=currentPracticeMatches.length&&practiceScrollObserver){
+         practiceScrollObserver.disconnect();
+         practiceScrollObserver=null;
+       }
+     }
+   },{rootMargin:'900px 0px'});
+   practiceScrollObserver.observe(sentinel);
+ }
+
+ // Go to Question jump selector
+ const jump=get('study-jump');
+ if(jump){
+   jump.onchange=()=>{
+     const qNum=Number(jump.value);
+     if(!qNum)return;
+     if(qNum>currentPracticeRendered)appendUpTo(qNum+4);
+     get(`study-q-${qNum}`)?.scrollIntoView({behavior:'smooth',block:'start'});
+   };
+ }
 }
 const archiveSources={
  aa:'https://dl.ibdocs.re/past-papers-by-subject/mathematics-analysis-and-approaches',
@@ -1499,6 +1568,7 @@ function setupExam(){
 
 function render(){
  stopExamTimer();
+ if(practiceScrollObserver){practiceScrollObserver.disconnect();practiceScrollObserver=null;}
  let [view='dashboard',part,id]=(location.hash.slice(1)||'dashboard').split('/');
  if(view!=='practice-set'&&!navItems.some(item=>item[0]===view))view='dashboard';
  if(view==='checker'&&part){

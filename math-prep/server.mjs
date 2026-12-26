@@ -363,7 +363,7 @@ const server=http.createServer(async(request,response)=>{
      if(authEnabled&&!readSession(request))throw fail(401,'Sign in with your @student.vis.ac.at email first.');
      const filePath=fileURLToPath(new URL('public'+path,import.meta.url));
      const info=await stat(filePath);
-     response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Content-Length':info.size,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});
+     response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Content-Length':info.size,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});
      return createReadStream(filePath).pipe(response);
    }
    if(request.method==='GET'&&Object.hasOwn(files,path)){

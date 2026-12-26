@@ -115,7 +115,7 @@ export async function ensureRvCourseLoaded(courseId, questions, practiceQuestion
   if (loadingPromises.has(courseId)) return loadingPromises.get(courseId);
 
   const p = (async () => {
-    const res = await fetch(`/rv-data/${courseId}.json`);
+    const res = await fetch(`/rv-data/${courseId}.json?v=8`);
     if (!res.ok) throw new Error(`Failed to load ${courseId}`);
     const data = await res.json();
     const qs = data.questions || [];
