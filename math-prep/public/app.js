@@ -2,8 +2,8 @@ import {workedSolutionPages} from './worked-solutions-index.mjs';
 import {paperQuestions,paperQuestionId,paperQuestionUrl} from './paper-questions.mjs';
 import {pastPapers} from './archive-data.mjs';
 import {courses as baseCourses,topicsFor,questions,practiceQuestions,questionTypeKey} from './bank.mjs';
-import {rvCourses,ensureRvCourseLoaded,isRvCourseLoaded} from './rv-courses.mjs?v=8';
-import {rvSubtopicsByCourse} from './rv-subtopics.mjs?v=8';
+import {rvCourses,ensureRvCourseLoaded,isRvCourseLoaded} from './rv-courses.mjs?v=10';
+import {rvSubtopicsByCourse} from './rv-subtopics.mjs?v=10';
 
 const courses = [...rvCourses];
 const allCourses = [...rvCourses, ...baseCourses];
