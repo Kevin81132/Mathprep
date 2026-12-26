@@ -1656,7 +1656,7 @@ const themeBtn=get('theme-toggle');
 function applyTheme(mode){
   document.documentElement.dataset.theme=mode;
   try{localStorage.setItem('rv-theme',mode);}catch{}
-  if(themeBtn)themeBtn.textContent=mode==='dark'?'☀️':'🌙';
+  if(themeBtn)themeBtn.textContent=mode==='dark'?'☼':'☾';
 }
 applyTheme(localStorage.getItem('rv-theme')==='dark'?'dark':'light');
 if(themeBtn)themeBtn.onclick=()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
