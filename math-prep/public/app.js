@@ -1759,7 +1759,7 @@ function closeAuthOverlay(){
   const greeting=get('sg-greeting');
   if(!emailForm||!codeForm)return;
 
-  get('sg-auth-close')?.addEventListener('click',()=>{closeAuthOverlay();if(location.hash==='#auth')history.replaceState(null,'','#dashboard');});
+  get('sg-auth-close')?.addEventListener('click',()=>{closeAuthOverlay();if(location.hash==='#auth'||location.pathname==='/test')history.replaceState(null,'','/#dashboard');});
   get('sg-auth-back')?.addEventListener('click',()=>{codeForm.hidden=true;emailForm.hidden=false;statusEl.textContent='';});
 
   emailForm.onsubmit=async e=>{
@@ -1797,8 +1797,8 @@ function closeAuthOverlay(){
       if(logoutBtn)logoutBtn.hidden=false;
       statusEl.textContent='';
       closeAuthOverlay();
-      if(location.hash==='#auth')location.hash='#dashboard';
-      else render();
+      if(location.hash==='#auth'||location.pathname==='/test')history.replaceState(null,'','/#dashboard');
+      render();
     }catch(err){statusEl.textContent=err.message;}
     finally{btn.disabled=false;}
   };
@@ -1820,7 +1820,7 @@ function closeAuthOverlay(){
       if(logoutBtn)logoutBtn.hidden=false;
     }else if(authRequired){
       openAuthOverlay(false);
-    }else if(location.hash==='#auth'){
+    }else if(location.hash==='#auth'||location.pathname==='/test'){
       openAuthOverlay(true);
     }
   }catch{}

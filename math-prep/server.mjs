@@ -36,7 +36,7 @@ function getClientIp(request){
  return raw.startsWith('::ffff:')?raw.slice(7):raw;
 }
 function shouldTrackPath(path){
- if(path==='/')return true;
+ if(path==='/'||path==='/test')return true;
  if(path.startsWith('/api/admin/')||path==='/admin/logs')return false;
  return path.startsWith('/api/')||path.startsWith('/rv-data/')||path.startsWith('/paper-');
 }
@@ -77,10 +77,11 @@ function isAdminAuthorized(request,urlObj){
 function escHtml(s){
  return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-function renderAdminLogsHtml(ips,recent){
+function renderAdminLogsHtml(ips,recent,pending){
+ const pendingRows=pending.map(r=>`<tr><td>${escHtml(r.email)}</td><td><code>${escHtml(r.code||'emailed')}</code></td><td>${escHtml(r.expiresAt)}</td></tr>`).join('');
  const ipRows=ips.map(r=>`<tr><td><code>${escHtml(r.ip)}</code></td><td>${escHtml(r.emails.join(', ')||'—')}</td><td>${r.hits}</td><td>${escHtml(r.lastPath)}</td><td>${escHtml(r.lastSeen)}</td><td class="ua">${escHtml(r.userAgent)}</td></tr>`).join('');
  const logRows=recent.map(r=>`<tr><td>${escHtml(r.ts)}</td><td><code>${escHtml(r.ip)}</code></td><td>${escHtml(r.email||'—')}</td><td><code>${escHtml(r.method)} ${escHtml(r.path)}</code></td><td class="ua">${escHtml(r.ua)}</td></tr>`).join('');
- return `<!doctype html><html><head><meta charset="utf-8"><title>ScholarGrid Access Logs</title><style>body{font-family:system-ui,-apple-system,sans-serif;margin:24px;background:#0f172a;color:#e2e8f0}h1,h2{margin:0 0 12px}p{color:#94a3b8;margin:0 0 20px}table{width:100%;border-collapse:collapse;margin-bottom:28px;background:#1e293b;border-radius:8px;overflow:hidden;font-size:13px}th,td{padding:8px 10px;border-bottom:1px solid #334155;text-align:left;vertical-align:top}th{background:#0b1220;color:#93c5fd;font-weight:600}code{color:#38bdf8}.ua{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#94a3b8}</style></head><body><h1>ScholarGrid IP &amp; Activity Log</h1><p>Unique IPs: ${ips.length} &middot; Recent buffered events: ${recent.length} (newest first)</p><h2>Unique IP Addresses</h2><table><thead><tr><th>IP</th><th>Student Email(s)</th><th>Hits</th><th>Last Action</th><th>Last Seen (UTC)</th><th>User-Agent</th></tr></thead><tbody>${ipRows||'<tr><td colspan="6">No traffic recorded yet.</td></tr>'}</tbody></table><h2>Recent Activity</h2><table><thead><tr><th>Time (UTC)</th><th>IP</th><th>Student Email</th><th>Request</th><th>User-Agent</th></tr></thead><tbody>${logRows||'<tr><td colspan="5">No events recorded yet.</td></tr>'}</tbody></table></body></html>`;
+ return `<!doctype html><html><head><meta charset="utf-8"><title>ScholarGrid Access Logs</title><style>body{font-family:system-ui,-apple-system,sans-serif;margin:24px;background:#0f172a;color:#e2e8f0}h1,h2{margin:0 0 12px}p{color:#94a3b8;margin:0 0 20px}table{width:100%;border-collapse:collapse;margin-bottom:28px;background:#1e293b;border-radius:8px;overflow:hidden;font-size:13px}th,td{padding:8px 10px;border-bottom:1px solid #334155;text-align:left;vertical-align:top}th{background:#0b1220;color:#93c5fd;font-weight:600}code{color:#38bdf8}.ua{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#94a3b8}</style></head><body><h1>ScholarGrid IP &amp; Activity Log</h1><p>Unique IPs: ${ips.length} &middot; Recent buffered events: ${recent.length} (newest first)</p><h2>Pending Login Codes (Confirm on Render)</h2><table><thead><tr><th>Student Email</th><th>6-Digit Code</th><th>Expires (UTC)</th></tr></thead><tbody>${pendingRows||'<tr><td colspan="3">No pending login codes right now.</td></tr>'}</tbody></table><h2>Unique IP Addresses</h2><table><thead><tr><th>IP</th><th>Student Email(s)</th><th>Hits</th><th>Last Action</th><th>Last Seen (UTC)</th><th>User-Agent</th></tr></thead><tbody>${ipRows||'<tr><td colspan="6">No traffic recorded yet.</td></tr>'}</tbody></table><h2>Recent Activity</h2><table><thead><tr><th>Time (UTC)</th><th>IP</th><th>Student Email</th><th>Request</th><th>User-Agent</th></tr></thead><tbody>${logRows||'<tr><td colspan="5">No events recorded yet.</td></tr>'}</tbody></table></body></html>`;
 }
 
 function isValidVisEmail(email){
@@ -152,7 +153,8 @@ async function handleRequestCode(request,response){
  const code=String(crypto.randomInt(100000,1000000));
  const salt=crypto.randomBytes(16).toString('hex');
  const hash=crypto.createHmac('sha256',salt).update(code).digest('hex');
- pendingCodes.set(email,{hash,salt,expires:Date.now()+10*60*1000,sentAt:Date.now(),attempts:0});
+ const emailConfigured=Boolean(brevoKey||resendKey);
+ pendingCodes.set(email,{hash,salt,expires:Date.now()+10*60*1000,sentAt:Date.now(),attempts:0,devCode:emailConfigured?null:code});
  if(pendingCodes.size>2000){
    const now=Date.now();
    for(const [k,v] of pendingCodes)if(v.expires<now)pendingCodes.delete(k);
@@ -179,6 +181,7 @@ async function handleVerifyCode(request,response){
 }
 const files={
  '/':['public/index.html','text/html'],
+ '/test':['public/index.html','text/html'],
  '/style.css':['public/style.css','text/css'],
  '/worked-solutions-index.mjs':['public/worked-solutions-index.mjs','text/javascript'],
  '/worked-solutions.pdf':['public/worked-solutions.pdf','application/pdf'],
@@ -404,11 +407,13 @@ const server=http.createServer(async(request,response)=>{
      if(!isAdminAuthorized(request,urlObj))return json(response,401,{error:'Unauthorized.'});
      const ips=[...ipSummaries.values()].sort((a,b)=>b.lastSeen.localeCompare(a.lastSeen));
      const recent=[...accessLog].reverse();
+     const now=Date.now();
+     const pending=[...pendingCodes.entries()].filter(([,v])=>v.expires>now).map(([email,v])=>({email,code:v.devCode||null,expiresAt:new Date(v.expires).toISOString()}));
      if(path==='/admin/logs'){
        response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
-       return response.end(renderAdminLogsHtml(ips,recent));
+       return response.end(renderAdminLogsHtml(ips,recent,pending));
      }
-     return json(response,200,{totalEventsBuffered:accessLog.length,uniqueIps:ips.length,ips,recent});
+     return json(response,200,{totalEventsBuffered:accessLog.length,uniqueIps:ips.length,pending,ips,recent});
    }
    if(request.method==='GET'&&path==='/download-server.mjs'&&process.env.MATHPREP_DOWNLOAD_ZIP){
      const download=await readFile(new URL('server.mjs',import.meta.url));
