@@ -17,6 +17,7 @@ const authEnabled=process.env.REQUIRE_VIS_AUTH==='true';
 const authDomain='student.vis.ac.at';
 const authSecret=process.env.AUTH_SECRET||crypto.randomBytes(32).toString('hex');
 const resendKey=process.env.RESEND_API_KEY||'';
+const brevoKey=process.env.BREVO_API_KEY||'';
 const authFrom=process.env.AUTH_FROM_EMAIL||'ScholarGrid <onboarding@resend.dev>';
 const adminToken=process.env.ADMIN_TOKEN||'';
 const accessLogFile=process.env.ACCESS_LOG_FILE||'';
@@ -114,17 +115,26 @@ function sessionCookie(value,maxAge){
  return `sg_session=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 async function sendVerificationEmail(email,code){
+ const subject=`Your ScholarGrid verification code: ${code}`;
+ const html=`<div style="font-family:sans-serif;max-width:460px;margin:0 auto;padding:24px"><h2 style="color:#1e3a8a;margin:0 0 12px">ScholarGrid Verification</h2><p>Use this one-time verification code to sign in with your VIS student account:</p><div style="font-size:32px;font-weight:800;letter-spacing:8px;background:#eff6ff;color:#1e3a8a;padding:16px;border-radius:10px;text-align:center;margin:18px 0">${code}</div><p style="color:#64748b;font-size:13px">This code expires in 10 minutes. If you didn't request it, you can ignore this email.</p></div>`;
+ if(brevoKey){
+   const senderMatch=/^(.*)<([^>]+)>$/.exec(authFrom.trim());
+   const sender=senderMatch?{name:senderMatch[1].trim()||'ScholarGrid',email:senderMatch[2].trim()}:{name:'ScholarGrid',email:authFrom.trim()};
+   const res=await fetch('https://api.brevo.com/v3/smtp/email',{
+     method:'POST',
+     headers:{'api-key':brevoKey,'Content-Type':'application/json'},
+     signal:AbortSignal.timeout(15000),
+     body:JSON.stringify({sender,to:[{email}],subject,htmlContent:html})
+   });
+   if(!res.ok)throw fail(502,'Could not send verification email. Please try again later.');
+   return true;
+ }
  if(resendKey){
    const res=await fetch('https://api.resend.com/emails',{
      method:'POST',
      headers:{Authorization:`Bearer ${resendKey}`,'Content-Type':'application/json'},
      signal:AbortSignal.timeout(15000),
-     body:JSON.stringify({
-       from:authFrom,
-       to:[email],
-       subject:`Your ScholarGrid verification code: ${code}`,
-       html:`<div style="font-family:sans-serif;max-width:460px;margin:0 auto;padding:24px"><h2 style="color:#1e3a8a;margin:0 0 12px">ScholarGrid Verification</h2><p>Use this one-time verification code to sign in with your VIS student account:</p><div style="font-size:32px;font-weight:800;letter-spacing:8px;background:#eff6ff;color:#1e3a8a;padding:16px;border-radius:10px;text-align:center;margin:18px 0">${code}</div><p style="color:#64748b;font-size:13px">This code expires in 10 minutes. If you didn't request it, you can ignore this email.</p></div>`
-     })
+     body:JSON.stringify({from:authFrom,to:[email],subject,html})
    });
    if(!res.ok)throw fail(502,'Could not send verification email. Please try again later.');
    return true;
@@ -416,7 +426,7 @@ const server=http.createServer(async(request,response)=>{
      });
      return response.end(download);
    }
-   if(request.method==='GET'&&path==='/api/auth/config')return json(response,200,{enabled:authEnabled,domain:authDomain,emailConfigured:Boolean(resendKey)});
+   if(request.method==='GET'&&path==='/api/auth/config')return json(response,200,{enabled:authEnabled,domain:authDomain,emailConfigured:Boolean(brevoKey||resendKey)});
    if(request.method==='GET'&&path==='/api/auth/me'){
      const session=readSession(request);
      return json(response,200,session?{authenticated:true,email:session.email,name:displayNameFromEmail(session.email)}:{authenticated:false});
