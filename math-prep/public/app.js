@@ -1772,7 +1772,7 @@ function closeAuthOverlay(){
       return;
     }
     const btn=get('sg-auth-send');
-    btn.disabled=true;statusEl.textContent='Requesting confirmation code…';
+    btn.disabled=true;statusEl.textContent=allowAnyEmail?'Requesting confirmation code…':'Sending verification code…';
     try{
       const r=await fetch('/api/auth/request-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
       const d=await r.json();
@@ -1820,7 +1820,9 @@ function closeAuthOverlay(){
     allowAnyEmail=Boolean(cfg.allowAnyEmail);
     if(allowAnyEmail){
       const hint=document.querySelector('.sg-auth-hint');
-      if(hint)hint.innerHTML='Test mode: enter <strong>any email</strong> (or a <strong>@student.vis.ac.at</strong> email) to request a 6-digit code.';
+      const sendBtn=get('sg-auth-send');
+      if(hint)hint.innerHTML='Test mode: enter <strong>any email</strong> (or a <strong>@student.vis.ac.at</strong> email) and confirm the 6-digit code on Render.';
+      if(sendBtn)sendBtn.textContent='Request confirmation code →';
     }
     if(me.authenticated){
       if(greeting)greeting.innerHTML=`Hi, <strong>${escapeText(me.name)}</strong>`;

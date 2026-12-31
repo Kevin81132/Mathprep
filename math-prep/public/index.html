@@ -45,8 +45,8 @@
       <form id="sg-auth-email-form" class="sg-auth-form">
         <label for="sg-auth-email">School Email Address</label>
         <input type="email" id="sg-auth-email" placeholder="firstname.lastname@student.vis.ac.at" autocomplete="email" required>
-        <p class="muted sg-auth-hint">Must end with <strong>@student.vis.ac.at</strong>. Request a 6-digit confirmation code from your admin.</p>
-        <button type="submit" class="primary" id="sg-auth-send">Request confirmation code →</button>
+        <p class="muted sg-auth-hint">Must end with <strong>@student.vis.ac.at</strong>. You’ll need the 6-digit verification code sent to your school email.</p>
+        <button type="submit" class="primary" id="sg-auth-send">Send verification code →</button>
       </form>
       <form id="sg-auth-code-form" class="sg-auth-form" hidden>
         <p class="muted" id="sg-auth-sent-note"></p>
@@ -130,6 +130,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="/app.js?v=14"></script></script>
+  <script type="module" src="/app.js?v=15"></script></script>
 </body>
 </html>
