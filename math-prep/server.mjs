@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {pastPapers} from './public/archive-data.mjs';
 import {createReadStream} from 'node:fs';
-import {readdir, readFile, stat} from 'node:fs/promises';
+import {appendFile, readdir, readFile, stat} from 'node:fs/promises';
 import {questions} from './public/bank.mjs';
 
 http.setGlobalProxyFromEnv?.();
@@ -18,7 +18,69 @@ const authDomain='student.vis.ac.at';
 const authSecret=process.env.AUTH_SECRET||crypto.randomBytes(32).toString('hex');
 const resendKey=process.env.RESEND_API_KEY||'';
 const authFrom=process.env.AUTH_FROM_EMAIL||'ScholarGrid <onboarding@resend.dev>';
+const adminToken=process.env.ADMIN_TOKEN||'';
+const accessLogFile=process.env.ACCESS_LOG_FILE||'';
 const pendingCodes=new Map(); // email -> { hash, salt, expires, sentAt, attempts }
+const MAX_ACCESS_LOG=1000;
+const MAX_IP_SUMMARIES=2000;
+const accessLog=[];
+const ipSummaries=new Map();
+
+function getClientIp(request){
+ const xff=request.headers['x-forwarded-for'];
+ let raw='';
+ if(typeof xff==='string'&&xff.trim())raw=xff.split(',')[0].trim();
+ else if(typeof request.headers['x-real-ip']==='string'&&request.headers['x-real-ip'].trim())raw=request.headers['x-real-ip'].trim();
+ else raw=request.socket?.remoteAddress||'unknown';
+ return raw.startsWith('::ffff:')?raw.slice(7):raw;
+}
+function shouldTrackPath(path){
+ if(path==='/')return true;
+ if(path.startsWith('/api/admin/')||path==='/admin/logs')return false;
+ return path.startsWith('/api/')||path.startsWith('/rv-data/')||path.startsWith('/paper-');
+}
+function recordAccess(request,path){
+ if(!shouldTrackPath(path))return;
+ const ip=getClientIp(request);
+ const session=readSession(request);
+ const email=session?.email||null;
+ const ts=new Date().toISOString();
+ const ua=String(request.headers['user-agent']||'').slice(0,180);
+ const entry={ts,ip,email,method:request.method,path,ua};
+ accessLog.push(entry);
+ if(accessLog.length>MAX_ACCESS_LOG)accessLog.shift();
+ let summary=ipSummaries.get(ip);
+ if(!summary){
+   if(ipSummaries.size>=MAX_IP_SUMMARIES){
+     const oldestKey=ipSummaries.keys().next().value;
+     if(oldestKey!==undefined)ipSummaries.delete(oldestKey);
+   }
+   summary={ip,firstSeen:ts,lastSeen:ts,hits:0,lastPath:path,emails:[],userAgent:ua};
+   ipSummaries.set(ip,summary);
+ }
+ summary.lastSeen=ts;
+ summary.hits+=1;
+ summary.lastPath=`${request.method} ${path}`;
+ if(ua)summary.userAgent=ua;
+ if(email&&!summary.emails.includes(email))summary.emails.push(email);
+ console.log(`[Access] ${ts} ip=${ip} email=${email||'-'} ${request.method} ${path}`);
+ if(accessLogFile)appendFile(accessLogFile,JSON.stringify(entry)+'\n').catch(()=>{});
+}
+function isAdminAuthorized(request,urlObj){
+ if(!adminToken)return false;
+ const auth=request.headers.authorization||'';
+ const provided=auth.startsWith('Bearer ')?auth.slice(7).trim():(urlObj.searchParams.get('token')||'');
+ if(!provided||provided.length!==adminToken.length)return false;
+ return crypto.timingSafeEqual(Buffer.from(provided),Buffer.from(adminToken));
+}
+function escHtml(s){
+ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function renderAdminLogsHtml(ips,recent){
+ const ipRows=ips.map(r=>`<tr><td><code>${escHtml(r.ip)}</code></td><td>${escHtml(r.emails.join(', ')||'—')}</td><td>${r.hits}</td><td>${escHtml(r.lastPath)}</td><td>${escHtml(r.lastSeen)}</td><td class="ua">${escHtml(r.userAgent)}</td></tr>`).join('');
+ const logRows=recent.map(r=>`<tr><td>${escHtml(r.ts)}</td><td><code>${escHtml(r.ip)}</code></td><td>${escHtml(r.email||'—')}</td><td><code>${escHtml(r.method)} ${escHtml(r.path)}</code></td><td class="ua">${escHtml(r.ua)}</td></tr>`).join('');
+ return `<!doctype html><html><head><meta charset="utf-8"><title>ScholarGrid Access Logs</title><style>body{font-family:system-ui,-apple-system,sans-serif;margin:24px;background:#0f172a;color:#e2e8f0}h1,h2{margin:0 0 12px}p{color:#94a3b8;margin:0 0 20px}table{width:100%;border-collapse:collapse;margin-bottom:28px;background:#1e293b;border-radius:8px;overflow:hidden;font-size:13px}th,td{padding:8px 10px;border-bottom:1px solid #334155;text-align:left;vertical-align:top}th{background:#0b1220;color:#93c5fd;font-weight:600}code{color:#38bdf8}.ua{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#94a3b8}</style></head><body><h1>ScholarGrid IP &amp; Activity Log</h1><p>Unique IPs: ${ips.length} &middot; Recent buffered events: ${recent.length} (newest first)</p><h2>Unique IP Addresses</h2><table><thead><tr><th>IP</th><th>Student Email(s)</th><th>Hits</th><th>Last Action</th><th>Last Seen (UTC)</th><th>User-Agent</th></tr></thead><tbody>${ipRows||'<tr><td colspan="6">No traffic recorded yet.</td></tr>'}</tbody></table><h2>Recent Activity</h2><table><thead><tr><th>Time (UTC)</th><th>IP</th><th>Student Email</th><th>Request</th><th>User-Agent</th></tr></thead><tbody>${logRows||'<tr><td colspan="5">No events recorded yet.</td></tr>'}</tbody></table></body></html>`;
+}
 
 function isValidVisEmail(email){
  return typeof email==='string'&&/^[a-z0-9._%+-]+@student\.vis\.ac\.at$/i.test(email.trim())&&email.trim().length<=120;
@@ -324,7 +386,20 @@ async function paperPage(path,response){
 
 const server=http.createServer(async(request,response)=>{
  try{
-   const path=new URL(request.url,'http://localhost').pathname;
+   const urlObj=new URL(request.url,'http://localhost');
+   const path=urlObj.pathname;
+   recordAccess(request,path);
+   if(request.method==='GET'&&(path==='/api/admin/access-log'||path==='/admin/logs')){
+     if(!adminToken)return json(response,503,{error:'Admin log viewer disabled. Set ADMIN_TOKEN environment variable.'});
+     if(!isAdminAuthorized(request,urlObj))return json(response,401,{error:'Unauthorized.'});
+     const ips=[...ipSummaries.values()].sort((a,b)=>b.lastSeen.localeCompare(a.lastSeen));
+     const recent=[...accessLog].reverse();
+     if(path==='/admin/logs'){
+       response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+       return response.end(renderAdminLogsHtml(ips,recent));
+     }
+     return json(response,200,{totalEventsBuffered:accessLog.length,uniqueIps:ips.length,ips,recent});
+   }
    if(request.method==='GET'&&path==='/download-server.mjs'&&process.env.MATHPREP_DOWNLOAD_ZIP){
      const download=await readFile(new URL('server.mjs',import.meta.url));
      response.writeHead(200,{
