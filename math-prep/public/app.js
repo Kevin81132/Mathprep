@@ -1639,7 +1639,7 @@ window.addEventListener('resize',drawGraph);
 window.addEventListener('hashchange',()=>{
   const dr=get('rv-mobile-drawer');if(dr)dr.hidden=true;
   get('menu').setAttribute('aria-expanded','false');
-  if(location.hash==='#auth'){openAuthOverlay(true);return;}
+  if(location.hash==='#auth'){openAuthOverlay(false);return;}
   render();window.scrollTo(0,0);
 });
 get('menu').setAttribute('aria-expanded','false');
@@ -1770,7 +1770,7 @@ function closeAuthOverlay(){
       return;
     }
     const btn=get('sg-auth-send');
-    btn.disabled=true;statusEl.textContent='Sending verification code…';
+    btn.disabled=true;statusEl.textContent='Requesting confirmation code…';
     try{
       const r=await fetch('/api/auth/request-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
       const d=await r.json();
@@ -1818,10 +1818,8 @@ function closeAuthOverlay(){
     if(me.authenticated){
       if(greeting)greeting.innerHTML=`Hi, <strong>${escapeText(me.name)}</strong>`;
       if(logoutBtn)logoutBtn.hidden=false;
-    }else if(authRequired){
+    }else if(authRequired||location.hash==='#auth'||location.pathname==='/test'){
       openAuthOverlay(false);
-    }else if(location.hash==='#auth'||location.pathname==='/test'){
-      openAuthOverlay(true);
     }
   }catch{}
 })();

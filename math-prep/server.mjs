@@ -160,7 +160,7 @@ async function handleRequestCode(request,response){
    for(const [k,v] of pendingCodes)if(v.expires<now)pendingCodes.delete(k);
  }
  const emailed=await sendVerificationEmail(email,code);
- json(response,200,{ok:true,emailed,message:emailed?`Verification code sent to ${email}.`:`Verification code generated for ${email} (check server logs while email provider is unconfigured).`});
+ json(response,200,{ok:true,emailed,message:emailed?`Verification code sent to ${email}.`:`Confirmation code generated for ${email}. Ask an admin to confirm your 6-digit code on Render.`});
 }
 async function handleVerifyCode(request,response){
  if(!request.headers['content-type']?.startsWith('application/json'))throw fail(415,'Use JSON.');
