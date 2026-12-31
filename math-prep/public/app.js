@@ -1739,6 +1739,7 @@ get('sg-replay-intro')?.addEventListener('click',()=>playArchitecturalIntro(true
 
 // Hidden VIS Student Auth (@student.vis.ac.at) — active when server sets REQUIRE_VIS_AUTH=true or previewed via #auth
 let authRequired=false;
+let allowAnyEmail=false;
 let pendingEmail='';
 function openAuthOverlay(isPreview=false){
   const overlay=get('sg-auth-overlay');
@@ -1765,8 +1766,9 @@ function closeAuthOverlay(){
   emailForm.onsubmit=async e=>{
     e.preventDefault();
     const email=get('sg-auth-email').value.trim().toLowerCase();
-    if(!/^[a-z0-9._%+-]+@student\.vis\.ac\.at$/i.test(email)){
-      statusEl.textContent='Please use a valid @student.vis.ac.at school email.';
+    const validFormat=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    if(!validFormat){
+      statusEl.textContent='Please enter a valid email address.';
       return;
     }
     const btn=get('sg-auth-send');
@@ -1815,6 +1817,11 @@ function closeAuthOverlay(){
       fetch('/api/auth/me').then(r=>r.json())
     ]);
     authRequired=Boolean(cfg.enabled);
+    allowAnyEmail=Boolean(cfg.allowAnyEmail);
+    if(allowAnyEmail){
+      const hint=document.querySelector('.sg-auth-hint');
+      if(hint)hint.innerHTML='Test mode: enter <strong>any email</strong> (or a <strong>@student.vis.ac.at</strong> email) to request a 6-digit code.';
+    }
     if(me.authenticated){
       if(greeting)greeting.innerHTML=`Hi, <strong>${escapeText(me.name)}</strong>`;
       if(logoutBtn)logoutBtn.hidden=false;
